@@ -4,7 +4,7 @@ import {
   checkStatusTransition,
 } from './partner-applications.service';
 
-describe('checkStatusTransition (same rule as edu-crm CheckTransition)', () => {
+describe('checkStatusTransition (edu-crm CheckTransition, minus approving drafts)', () => {
   it.each([
     [S.SUBMITTED, S.UNDER_REVIEW],
     [S.UNDER_REVIEW, S.DOCUMENTS_REQUIRED],
@@ -12,7 +12,6 @@ describe('checkStatusTransition (same rule as edu-crm CheckTransition)', () => {
     [S.UNDER_REVIEW, S.CONDITIONAL_OFFER],
     [S.CONDITIONAL_OFFER, S.ACCEPTED],
     [S.ACCEPTED, S.ENROLLED],
-    [S.DRAFT, S.SUBMITTED],
     [S.DRAFT, S.WITHDRAWN],
   ])('allows %s → %s', (from, to) => {
     expect(checkStatusTransition(from, to)).toBeNull();
@@ -25,6 +24,8 @@ describe('checkStatusTransition (same rule as edu-crm CheckTransition)', () => {
     [S.WITHDRAWN, S.SUBMITTED],
     [S.UNDER_REVIEW, S.DRAFT],
     [S.DRAFT, S.ACCEPTED],
+    // Only edu-crm approves a draft.
+    [S.DRAFT, S.SUBMITTED],
   ])('refuses %s → %s', (from, to) => {
     expect(checkStatusTransition(from, to)).not.toBeNull();
   });

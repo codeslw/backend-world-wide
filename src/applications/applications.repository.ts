@@ -10,9 +10,12 @@ export class ApplicationsRepository {
   constructor(private prisma: PrismaService) {}
 
   async create(profileId: string, createApplicationDto: CreateApplicationDto) {
-    // Only handle submittedAt date conversion, other date fields are now in Profile
+    // A new application is a draft until an edu-crm administrator approves it,
+    // so the status and submission date a caller sends are ignored. The other
+    // date fields are now in Profile.
     const {
-      submittedAt,
+      applicationStatus: _applicationStatus,
+      submittedAt: _submittedAt,
       preferredUniversity,
       preferredProgram,
       intakeId,
@@ -32,7 +35,6 @@ export class ApplicationsRepository {
         profile: { connect: { id: profileId } },
         university: { connect: { id: preferredUniversity } },
         program: { connect: { id: preferredProgram } },
-        ...(submittedAt && { submittedAt: new Date(submittedAt) }),
       },
       include: {
         profile: false,

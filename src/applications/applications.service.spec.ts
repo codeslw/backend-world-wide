@@ -201,28 +201,14 @@ describe('ApplicationsService', () => {
       );
     });
 
-    it('should successfully submit a draft application', async () => {
-      // Arrange
+    it('should leave a draft for the edu-crm team to approve', async () => {
       mockApplicationsRepository.findById.mockResolvedValue(mockApplication);
       mockProfilesService.findByUserId.mockResolvedValue(mockProfile);
 
-      const updatedApplication = {
-        ...mockApplication,
-        applicationStatus: ApplicationStatus.SUBMITTED,
-        submittedAt: expect.any(Date),
-      };
-
-      mockApplicationsRepository.update.mockResolvedValue(updatedApplication);
-
-      // Act
-      const result = await service.submit('app1', mockUser.id);
-
-      // Assert
-      expect(result).toEqual(updatedApplication);
-      expect(mockApplicationsRepository.update).toHaveBeenCalledWith('app1', {
-        applicationStatus: ApplicationStatus.SUBMITTED,
-        submittedAt: expect.any(Date),
-      });
+      await expect(service.submit('app1', mockUser.id)).rejects.toThrow(
+        ForbiddenActionException,
+      );
+      expect(mockApplicationsRepository.update).not.toHaveBeenCalled();
     });
   });
 });

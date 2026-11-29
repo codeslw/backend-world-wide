@@ -184,9 +184,9 @@ export class PartnerApplicationsService {
         backupPrograms: dto.backupPrograms
           ? JSON.stringify(dto.backupPrograms)
           : '[]',
-        status: PartnerApplicationStatus.SUBMITTED,
-        stage: normalizeStage(PartnerApplicationStatus.SUBMITTED, null),
-        submittedAt: new Date(),
+        // Waits as a draft until an edu-crm administrator approves it.
+        status: PartnerApplicationStatus.DRAFT,
+        stage: normalizeStage(PartnerApplicationStatus.DRAFT, null),
         origin: opts.createdByAdminId ? 'ADMIN' : 'PORTAL',
         ...(opts.createdByAdminId && {
           createdByAdmin: { connect: { id: opts.createdByAdminId } },

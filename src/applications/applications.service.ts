@@ -192,6 +192,14 @@ export class ApplicationsService {
       if (isAdminUpdate) {
         // Only allow admin to update status via the DTO for now
         if (updateApplicationDto.applicationStatus) {
+          if (
+            applicationEntity.applicationStatus === ApplicationStatus.DRAFT &&
+            updateApplicationDto.applicationStatus !== ApplicationStatus.DRAFT
+          ) {
+            throw new ForbiddenActionException(
+              'A draft is approved in edu-crm',
+            );
+          }
           // Check if the status change requires setting reviewedAt (handled in repository potentially)
           const statusToCheck = updateApplicationDto.applicationStatus;
           // Direct comparison for clarity and type safety
@@ -381,33 +389,15 @@ export class ApplicationsService {
         );
       }
 
-      // Check current status
-      if (applicationEntity.applicationStatus !== ApplicationStatus.DRAFT) {
-        throw new InvalidDataException(
-          'Application has already been submitted or processed.',
-        );
-      }
-
-      // Prepare an UpdateApplicationDto for submission
-      const submitUpdateDto: UpdateApplicationDto = {
-        applicationStatus: ApplicationStatus.SUBMITTED,
-        // Pass date as string, repository handles conversion
-        submittedAt: new Date().toISOString(),
-      };
-
-      // Persist changes using repository update method with DTO
-      const updatedApplication = await this.applicationsRepository.update(
-        applicationEntity.id,
-        submitUpdateDto,
+      // Applications are submitted by an edu-crm administrator who approves
+      // the draft; the new status then arrives from edu-crm.
+      throw new ForbiddenActionException(
+        'Your application will be submitted once our team approves it.',
       );
-
-      // Map the updated entity to the response DTO
-      return this.mapToResponseDto(updatedApplication);
     } catch (error) {
       if (
         error instanceof EntityNotFoundException ||
-        error instanceof ForbiddenActionException ||
-        error instanceof InvalidDataException
+        error instanceof ForbiddenActionException
       ) {
         throw error;
       }

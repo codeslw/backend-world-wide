@@ -12,9 +12,11 @@ const FINAL_STATUSES = new Set<PartnerApplicationStatus>([
 ]);
 
 /**
- * Why a status change is not allowed, or null when it is. Same rule as
- * edu-crm's CheckTransition: final statuses stay final, nothing goes back to
- * draft, and a draft can only be submitted or withdrawn.
+ * Why a status change made here is not allowed, or null when it is. As in
+ * edu-crm, final statuses stay final and nothing goes back to draft. A draft
+ * waits for an edu-crm administrator to approve it, so here it can only be
+ * withdrawn; the approval arrives from edu-crm, which does not come through
+ * this check.
  */
 export function checkStatusTransition(
   from: PartnerApplicationStatus,
@@ -29,10 +31,9 @@ export function checkStatusTransition(
   }
   if (
     from === PartnerApplicationStatus.DRAFT &&
-    to !== PartnerApplicationStatus.SUBMITTED &&
     to !== PartnerApplicationStatus.WITHDRAWN
   ) {
-    return 'A draft can only be submitted or withdrawn';
+    return 'A draft is approved in edu-crm; here it can only be withdrawn';
   }
   return null;
 }

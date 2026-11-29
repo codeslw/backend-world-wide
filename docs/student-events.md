@@ -67,6 +67,12 @@ stages** (1 Консультация, 2 Выбор вуза, 3 Документ�
 7 Готово). `admission_stage()` in SQL, `normalizeStage` here and `NormalizeStage` in
 edu-crm are the same rule.
 
+**Approval.** Every application made here (website, partner portal, admin panel) starts
+as `DRAFT`; mini applications are not part of this. Only an edu-crm administrator
+approves it (`SUBMITTED`), and the change arrives over `CRM_STUDENTS`. Here a draft can
+only be withdrawn: the status endpoints refuse anything else, and
+`PATCH /applications/:id/submit` is refused. Deploy edu-crm first.
+
 Each application keeps two change times: `statusChangedAt` (status, stage, rejection
 reason, submission) and `detailsChangedAt` (university, program, intake). **The later
 change wins, group by group**, and both systems apply exactly this rule (`newerGroups`).

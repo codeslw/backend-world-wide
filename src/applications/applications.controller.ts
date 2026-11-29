@@ -332,7 +332,9 @@ export class ApplicationsController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.CLIENT)
-  @ApiOperation({ summary: 'Submit an application' })
+  @ApiOperation({
+    summary: 'Refused: edu-crm administrators submit applications',
+  })
   @ApiBearerAuth('access-token')
   @ApiResponse({
     status: 200,
