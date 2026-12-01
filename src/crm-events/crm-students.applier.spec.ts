@@ -52,11 +52,13 @@ function fakePrisma(
       findUnique: find(existing.application),
       create: rec('application.create'),
       update: rec('application.update'),
+      delete: rec('application.delete'),
     },
     application: {
       findUnique: find(existing.clientApplication),
       create: rec('client.create'),
       update: rec('client.update'),
+      delete: rec('client.delete'),
     },
     profile: {
       findUnique: () => Promise.resolve({ id: 'profile-1' }),
@@ -188,6 +190,41 @@ describe('both systems changed the same application', () => {
     const row = { status: 'SUBMITTED', statusChangedAt: T2, detailsChangedAt: T1 };
     const event = { statusChangedAt: T1.toISOString(), detailsChangedAt: T2.toISOString() };
     expect(newerGroups(row, 'SUBMITTED', event)).toEqual({ status: false, details: true, sendBack: false });
+  });
+});
+
+describe('applications deleted in the CRM', () => {
+  const tombstone = (prisma: any) =>
+    new CrmStudentsApplier(prisma).apply({ schema: 'crm.student.v1', entity: 'application', id: 'a1', deleted: true, data: null });
+  const partnerRow = (status: string, files: number) => ({ status, _count: { applicationDocuments: files }, partner: null, partnerStudent: null });
+
+  it('deletes one without files and records it', async () => {
+    const { prisma, writes } = fakePrisma({ application: partnerRow('SUBMITTED', 0) });
+    await expect(tombstone(prisma)).resolves.toBe(true);
+    expect(writes['application.delete']).toEqual([{ where: { id: 'a1' } }]);
+    expect(writes['audit.create'][0].data.action).toBe('APPLICATION_DELETED');
+    expect(writes['outbox.create']).toBeUndefined();
+  });
+
+  it('withdraws one with files instead of destroying them', async () => {
+    const { prisma, writes } = fakePrisma({ application: partnerRow('ACCEPTED', 2) });
+    await expect(tombstone(prisma)).resolves.toBe(true);
+    expect(writes['application.delete']).toBeUndefined();
+    expect(writes['application.update'][0].data.status).toBe('WITHDRAWN');
+  });
+
+  it('leaves a finished one with files alone, so a repeat changes nothing', async () => {
+    const { prisma, writes } = fakePrisma({ application: partnerRow('WITHDRAWN', 2) });
+    await expect(tombstone(prisma)).resolves.toBe(false);
+    expect(writes['application.update']).toBeUndefined();
+    expect(writes['audit.create']).toBeUndefined();
+  });
+
+  it('handles a client application, and one that is already gone', async () => {
+    const own = fakePrisma({ clientApplication: { status: 'DRAFT', _count: { documents: 0 } } });
+    await expect(tombstone(own.prisma)).resolves.toBe(true);
+    expect(own.writes['client.delete']).toEqual([{ where: { id: 'a1' } }]);
+    await expect(tombstone(fakePrisma().prisma)).resolves.toBe(false);
   });
 });
 

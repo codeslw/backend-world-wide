@@ -56,6 +56,11 @@ minutes apart) for as long as it takes, with an error logged after 10 attempts.
   intake and visa. The CRM's internal notes are never sent. A status change made by a
   partner application's CRM user is written to the audit log under `changedByName`.
   Applications need an intake.
+- **application tombstone** (`deleted: true`, no `data`): a CRM user deleted the
+  application. We delete it too, unless files were uploaded to it: then it is
+  withdrawn and kept, so no file is lost. The CRM never brings it back, and repeats
+  the tombstone if we send the application again. Applications on a university added
+  by hand in the CRM are not published until linked to a catalog program.
 - **mini_application**: status and the CRM manager. The CRM's finer statuses map
   onto ours: `qualified` arrives as `CONTACTED`, `converted` as `CLOSED`.
 

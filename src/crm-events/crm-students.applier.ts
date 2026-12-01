@@ -31,6 +31,9 @@ const SEASONS = new Set<string>(Object.values(IntakeSeason));
 const MINI_STATUSES = new Set<string>(Object.values(MiniApplicationStatus));
 const REVIEWED = new Set<string>(['ACCEPTED', 'REJECTED', 'CONDITIONAL_OFFER']);
 
+/** Applications that are over: a deletion in the CRM leaves their status alone. */
+const OVER = new Set<string>(['REJECTED', 'WITHDRAWN', 'ENROLLED']);
+
 const ENTITIES = ['applicant', 'application', 'mini_application'];
 
 /**
@@ -57,8 +60,14 @@ export class CrmStudentsApplier {
       this.logger.warn(`Ignoring unknown CRM entity "${event.entity}"`);
       return false;
     }
+    if (event.deleted && event.entity === 'application') {
+      return this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('ww.origin', 'crm', true)`;
+        return this.removeApplication(tx, event.id);
+      });
+    }
     if (event.deleted || !event.data) {
-      // The CRM doesn't delete records yet.
+      // The CRM deletes only applications.
       this.logger.warn(`Ignoring ${event.entity} tombstone ${event.id}`);
       return false;
     }
@@ -392,6 +401,72 @@ export class CrmStudentsApplier {
     return true;
   }
 
+  /**
+   * The CRM deleted an application. It is deleted here too, unless files were
+   * uploaded to it: deleting would destroy them, so it is withdrawn and kept.
+   * A tombstone doesn't say which kind it was, and may be repeated.
+   */
+  private async removeApplication(
+    tx: Prisma.TransactionClient,
+    id: string,
+  ): Promise<boolean> {
+    const partner = await tx.partnerApplication.findUnique({
+      where: { id },
+      select: {
+        status: true,
+        _count: { select: { applicationDocuments: true } },
+        partner: {
+          select: { partnerOrganization: { select: { id: true } } },
+        },
+        partnerStudent: { select: { firstName: true, lastName: true } },
+      },
+    });
+    if (partner) {
+      const keep = partner._count.applicationDocuments > 0;
+      if (keep && OVER.has(partner.status)) return false;
+      if (keep) {
+        await tx.partnerApplication.update({
+          where: { id },
+          data: withdrawn(),
+        });
+      } else {
+        await tx.partnerApplication.delete({ where: { id } });
+      }
+      await tx.partnerAuditLog.create({
+        data: {
+          action: keep ? 'APPLICATION_STATUS_CHANGED' : 'APPLICATION_DELETED',
+          actorRole: 'ADMIN',
+          actorName: 'edu-crm',
+          organizationId: partner.partner?.partnerOrganization?.id ?? null,
+          targetType: 'PartnerApplication',
+          targetId: id,
+          targetLabel: partner.partnerStudent
+            ? `${partner.partnerStudent.firstName} ${partner.partnerStudent.lastName}`.trim()
+            : id,
+          metadata: {
+            from: partner.status,
+            ...(keep && { to: 'WITHDRAWN' }),
+            via: 'edu-crm',
+          },
+        },
+      });
+      return true;
+    }
+
+    const client = await tx.application.findUnique({
+      where: { id },
+      select: { status: true, _count: { select: { documents: true } } },
+    });
+    if (!client) return false; // never here, or already gone
+    if (client._count.documents === 0) {
+      await tx.application.delete({ where: { id } });
+      return true;
+    }
+    if (OVER.has(client.status)) return false;
+    await tx.application.update({ where: { id }, data: withdrawn() });
+    return true;
+  }
+
   // ── Mini applications ──────────────────────────────────────────────────────
 
   /** Progress the CRM made on a request; the request itself is ours. */
@@ -449,6 +524,14 @@ export function newerGroups(
     status: takeStatus,
     details: takeDetails,
     sendBack: (!takeStatus && status !== existing.status) || !takeDetails,
+  };
+}
+
+/** Closes an application now, so no older change reopens it. */
+function withdrawn() {
+  return {
+    status: 'WITHDRAWN' as PartnerApplicationStatus,
+    statusChangedAt: new Date(),
   };
 }
 
