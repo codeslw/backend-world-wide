@@ -550,6 +550,23 @@ export class UsersService {
           }
           await tx.partnerOrganization.delete({ where: { id: org.id } });
         }
+
+        // Chats, sent messages and applications don't cascade in the database,
+        // so they are removed here or the user delete fails on a foreign key.
+        // The account's own chats go with their messages.
+        await tx.chat.deleteMany({ where: { clientId: id } });
+        if (existingUser.role === Role.CLIENT) {
+          await tx.message.deleteMany({ where: { senderId: id } });
+          await tx.application.deleteMany({
+            where: { profile: { userId: id } },
+          });
+        } else if (await tx.message.count({ where: { senderId: id } })) {
+          // Staff and partners write in other people's chats; keep that history.
+          throw new ConflictException(
+            'This user has sent messages in other chats and cannot be deleted.',
+          );
+        }
+
         return tx.user.delete({
           where: { id },
           select: {
