@@ -3,6 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import * as AWS from 'aws-sdk';
 import { v4 as uuidv4 } from 'uuid';
 
+/**
+ * Every upload gets a new UUID key and is never overwritten, so browsers and
+ * the site's image optimizer can safely keep a copy for a year. Without this
+ * header Spaces sends no caching instructions at all.
+ */
+const UPLOAD_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+
 @Injectable()
 export class DigitalOceanService {
   private s3: AWS.S3;
@@ -50,6 +57,7 @@ export class DigitalOceanService {
       Body: file.buffer,
       ACL: 'public-read',
       ContentType: file.mimetype,
+      CacheControl: UPLOAD_CACHE_CONTROL,
     };
 
     await this.s3.upload(params).promise();
@@ -65,6 +73,7 @@ export class DigitalOceanService {
       Key: key,
       ContentType: file.mimetype,
       ACL: 'public-read',
+      CacheControl: UPLOAD_CACHE_CONTROL,
     };
 
     const multipartUpload = await this.s3
