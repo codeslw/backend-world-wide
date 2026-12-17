@@ -42,6 +42,8 @@ services:
       - NATS_URL=${NATS_URL}
       # edu-crm service token (documents); unset disables it.
       - CRM_SERVICE_TOKEN=${CRM_SERVICE_TOKEN:-}
+      # The website's server reads without the rate limit; unset = it is limited.
+      - WEBSITE_READ_TOKEN=${WEBSITE_READ_TOKEN:-}
     networks:
       - app-network
     depends_on:

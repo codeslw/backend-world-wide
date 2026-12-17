@@ -102,6 +102,7 @@ jobs:
             SMTP_FROM=${{ secrets.SMTP_FROM }}
             NATS_URL=${{ secrets.NATS_URL }}
             CRM_SERVICE_TOKEN=${{ secrets.CRM_SERVICE_TOKEN }}
+            WEBSITE_READ_TOKEN=${{ secrets.WEBSITE_READ_TOKEN }}
             COMPOSE_FILE=docker-compose.yml:docker-compose.crm.yml
             EOF
             echo ".env file created"

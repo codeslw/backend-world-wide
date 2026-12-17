@@ -11,7 +11,7 @@ export function headerOf(req: any, name: string): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-/** Whether `token` is the configured edu-crm service token (constant time). */
+/** Whether `token` is the configured service token `expected` (constant time). */
 export function isServiceToken(
   token: string | undefined,
   expected: string | undefined,
