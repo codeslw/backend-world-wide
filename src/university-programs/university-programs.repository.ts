@@ -229,7 +229,7 @@ export class UniversityProgramsRepository {
   getSortConfig(
     sortBy?: string,
     sortDirection: 'asc' | 'desc' = 'desc',
-  ): Prisma.UniversityProgramOrderByWithRelationInput {
+  ): Prisma.UniversityProgramOrderByWithRelationInput[] {
     const sortFieldMap: Record<
       string,
       Prisma.UniversityProgramOrderByWithRelationInput
@@ -240,6 +240,8 @@ export class UniversityProgramsRepository {
       ranking: { university: { ranking: sortDirection } },
       createdAt: { createdAt: sortDirection },
     };
-    return sortFieldMap[sortBy] || sortFieldMap.createdAt;
+    // Dozens of programs share a title or a price. Without a last word the
+    // database may repeat one on the next page and leave out another.
+    return [sortFieldMap[sortBy] || sortFieldMap.createdAt, { id: 'asc' }];
   }
 }

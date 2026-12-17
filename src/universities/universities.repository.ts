@@ -420,6 +420,16 @@ export class UniversitiesRepository {
     sortDirection: 'asc' | 'desc',
     prioritizeRecommended = false,
   ): any {
+    // Many universities share a value (half of them have no ranking), and
+    // without a last word the database may repeat one on the next page.
+    const last = [{ name: 'asc' }, { id: 'asc' }];
+    if (sortBy === 'recommended') {
+      return [
+        { isRecommended: 'desc' },
+        { universityPrograms: { _count: 'desc' } },
+        ...last,
+      ];
+    }
     const sortFieldMap: Record<string, any> = {
       ranking: { ranking: sortDirection },
       established: { established: sortDirection },
@@ -429,9 +439,11 @@ export class UniversitiesRepository {
     };
     const primary = sortFieldMap[sortBy] || { ranking: sortDirection };
     // When listing within a single country, recommended universities lead.
-    return prioritizeRecommended
-      ? [{ isRecommended: 'desc' }, primary]
-      : primary;
+    return [
+      ...(prioritizeRecommended ? [{ isRecommended: 'desc' }] : []),
+      primary,
+      ...last,
+    ];
   }
 
   getUniversityProgramSortConfig(

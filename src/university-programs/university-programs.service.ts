@@ -75,9 +75,14 @@ export class UniversityProgramsService {
   // Public reads
   // -------------------------------------------------------------------------
 
+  /**
+   * `order` lists program ids, the first first; it replaces `sortBy` and leaves
+   * the rest at the end.
+   */
   async findAll(
     filterDto: UniversityProgramFilterDto,
     lang: string,
+    order?: string[],
   ): Promise<PaginatedUniversityProgramResponseDto> {
     const page = Number(filterDto.page) > 0 ? Number(filterDto.page) : 1;
     const limit = Number(filterDto.limit) > 0 ? Number(filterDto.limit) : 10;
@@ -92,16 +97,26 @@ export class UniversityProgramsService {
       filterDto.sortDirection || 'desc',
     );
 
+    const skip = (page - 1) * limit;
+    const pageIds =
+      order && (await this.pageInOrder(where, order, skip, limit));
+    const selection: Pick<
+      Prisma.UniversityProgramFindManyArgs,
+      'where' | 'orderBy' | 'skip' | 'take'
+    > = pageIds
+      ? { where: { id: { in: pageIds } } }
+      : { where, orderBy, skip, take: limit };
+
     const [total, programs] = await Promise.all([
       this.prisma.universityProgram.count({ where }),
       this.prisma.universityProgram.findMany({
-        where,
-        orderBy,
-        skip: (page - 1) * limit,
-        take: limit,
+        ...selection,
         include: UNIVERSITY_PROGRAM_LIST_INCLUDE,
       }),
     ]);
+    if (pageIds) {
+      programs.sort((a, b) => pageIds.indexOf(a.id) - pageIds.indexOf(b.id));
+    }
 
     return {
       data: programs.map((program) =>
@@ -114,6 +129,28 @@ export class UniversityProgramsService {
         totalPages: Math.ceil(total / limit) || 0,
       },
     };
+  }
+
+  /** The ids on one page of a list that follows a given order. */
+  private async pageInOrder(
+    where: Prisma.UniversityProgramWhereInput,
+    order: string[],
+    skip: number,
+    take: number,
+  ): Promise<string[]> {
+    const place = new Map(order.map((id, index) => [id, index]));
+    const found = await this.prisma.universityProgram.findMany({
+      where,
+      select: { id: true },
+      orderBy: [{ title: 'asc' }, { id: 'asc' }],
+    });
+    return found
+      .map(({ id }) => id)
+      .sort(
+        (a, b) =>
+          (place.get(a) ?? order.length) - (place.get(b) ?? order.length),
+      )
+      .slice(skip, skip + take);
   }
 
   async findOne(

@@ -31,8 +31,128 @@ model User {
   uploadedDocuments   ApplicationDocument[] @relation("UploadedDocuments")
   uploadedStudentDocuments StudentDocument[] @relation("UploadedStudentDocuments")
   adminCreatedApplications PartnerApplication[] @relation("AdminCreatedApplications")
+  visitors            Visitor[]
+  studyPreference     StudyPreference?
 
   @@map("users")
+}
+
+/// A browser on the public site, known by a random key in an HttpOnly
+/// first-party cookie; only the hash of the key is stored. Holds no name,
+/// contact, IP address or fingerprint. See docs/visitors-and-matching.md.
+model Visitor {
+  id        String  @id @default(uuid())
+  tokenHash String  @unique
+  /// GUEST, CLIENT (signed in here at least once) or STAFF (an agency or an
+  /// administrator, left out of every statistic).
+  kind      String  @default("GUEST")
+  userId    String?
+  user      User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  firstSeenAt  DateTime @default(now())
+  lastSeenAt   DateTime @default(now())
+  /// Visits: a new one starts after half an hour without a page.
+  sessionCount Int      @default(1)
+
+  locale   String?
+  /// mobile, tablet or desktop.
+  device   String?
+  browser  String?
+  os       String?
+  timezone String?
+
+  /// Where the first visit came from: direct, google, instagram, telegram, ...
+  source       String  @default("direct")
+  referrerHost String?
+  utmSource    String?
+  utmMedium    String?
+  utmCampaign  String?
+  landingPath  String?
+  /// Where the latest visit came from.
+  lastSource   String?
+
+  /// The quick form: shown, opened, how far, finished, put off.
+  quizShownAt     DateTime?
+  quizStartedAt   DateTime?
+  quizStep        Int       @default(0)
+  quizCompletedAt DateTime?
+  quizDismissedAt DateTime?
+  quizDismissals  Int       @default(0)
+
+  matchesViewedAt DateTime?
+  /// Left a consultation request.
+  requestedAt     DateTime?
+  signedUpAt      DateTime?
+  signedInAt      DateTime?
+  appliedAt       DateTime?
+
+  /// What the last matching found (MatchResult in src/matching/match.ts).
+  matchResult Json?
+
+  /// Set by a trigger on every change; edu-crm reads visitors in this order.
+  changedAt DateTime  @default(now())
+  /// The person asked to be forgotten, or the record was too old. What is left
+  /// tells edu-crm to delete its copy, and goes a month later.
+  deletedAt DateTime?
+
+  preference       StudyPreference?
+  interests        VisitorInterest[]
+  days             VisitorDay[]
+  miniApplications MiniApplication[]
+
+  @@index([userId])
+  @@index([changedAt, id])
+  @@index([lastSeenAt])
+  @@map("visitors")
+}
+
+/// What a person is looking for and what they bring, from the quick form on the
+/// site. Belongs to a visitor or to an account, never to both: signing up copies
+/// the visitor's answers to the account.
+model StudyPreference {
+  id          String    @id @default(uuid())
+  visitorId   String?   @unique
+  visitor     Visitor?  @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  userId      String?   @unique
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// PreferenceAnswers (src/matching/answers.ts). A question that is not in it
+  /// has not been answered.
+  answers     Json      @default("{}")
+  /// The furthest question reached, from 1.
+  step        Int       @default(0)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("study_preferences")
+}
+
+/// Which universities a visitor opened, and how often.
+model VisitorInterest {
+  visitorId    String
+  visitor      Visitor    @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  universityId String
+  university   University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  views        Int        @default(1)
+  firstAt      DateTime   @default(now())
+  lastAt       DateTime   @default(now())
+
+  @@id([visitorId, universityId])
+  @@index([universityId])
+  @@map("visitor_interests")
+}
+
+/// The days a visitor came, in Tashkent time.
+model VisitorDay {
+  visitorId String
+  visitor   Visitor  @relation(fields: [visitorId], references: [id], onDelete: Cascade)
+  day       DateTime @db.Date
+  sessions  Int      @default(1)
+  views     Int      @default(0)
+
+  @@id([visitorId, day])
+  @@index([day])
+  @@map("visitor_days")
 }
 
 /// LEGACY. The global program catalog was retired in favour of the
@@ -243,6 +363,7 @@ model University {
   agencyService           AgencyService?          @relation(fields: [agencyServiceId], references: [id])
   accreditations          UniversityAccreditation[]
   rankings                UniversityRanking[]
+  visitorInterests        VisitorInterest[]
 
   @@index([name])
   @@index([type])
@@ -631,6 +752,10 @@ model MiniApplication {
   country     String?
   notes       String?
   universityId String?
+  /// The browser it was sent from: ties the request to the person's answers in
+  /// the quick form.
+  visitorId   String?
+  visitor     Visitor?              @relation(fields: [visitorId], references: [id], onDelete: SetNull)
   createdAt   DateTime              @default(now())
   updatedAt   DateTime              @updatedAt
   status      MiniApplicationStatus @default(NEW)
@@ -641,6 +766,7 @@ model MiniApplication {
 
   @@index([status])
   @@index([createdAt])
+  @@index([visitorId])
   @@map("mini_applications")
 }
 

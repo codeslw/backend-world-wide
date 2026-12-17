@@ -37,8 +37,9 @@ document counts and expiry dates stay current.
   backupPrograms, documents {required, uploaded, approved, rejected},
   documentExpiries, origin, createdAt, updatedAt`.
 - **Mini applications**: `id, firstName, lastName, phone, source, service, country,
-  notes, universityId, status (NEW|CONTACTED|CLOSED), statusChangedAt, createdAt,
-  updatedAt`.
+  notes, universityId, visitorId, status (NEW|CONTACTED|CLOSED), statusChangedAt,
+  createdAt, updatedAt`. `visitorId` is the browser it was sent from: what that person
+  answered and looked at is at `GET /crm/visitors` (`docs/visitors-and-matching.md`).
 
 On deploy, the migration queues every record. `npm run catalog:resync` republishes
 everything.

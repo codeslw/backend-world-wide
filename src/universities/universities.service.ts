@@ -219,15 +219,21 @@ export class UniversitiesService {
     return createdUniversities;
   }
 
+  /**
+   * `order` lists university ids, the first first; it replaces `sortBy` and
+   * leaves the rest at the end. It is one person's order, so it is not cached.
+   */
   async findAll(
     filterDto: UniversityFilterDto,
     lang: string = 'uz',
+    order?: string[],
   ): Promise<PaginatedUniversityListItemResponseDto> {
     const cacheKey = `universities:all:${JSON.stringify(filterDto)}:${lang}`;
     const cached =
-      await this.cacheManager.get<PaginatedUniversityListItemResponseDto>(
+      !order &&
+      (await this.cacheManager.get<PaginatedUniversityListItemResponseDto>(
         cacheKey,
-      );
+      ));
     if (cached) return cached;
 
     try {
@@ -252,13 +258,18 @@ export class UniversitiesService {
 
       const skip = (Number(page) - 1) * Number(limit);
       const take = Number(limit);
+      const pageIds =
+        order && (await this.pageInOrder(where, order, skip, take));
+      const selection: Pick<
+        Prisma.UniversityFindManyArgs,
+        'where' | 'orderBy' | 'skip' | 'take'
+      > = pageIds
+        ? { where: { id: { in: pageIds } } }
+        : { where, orderBy, skip, take };
 
       const [universities, total] = await Promise.all([
         this.prisma.university.findMany({
-          where,
-          orderBy,
-          skip,
-          take,
+          ...selection,
           include: {
             country: {
               select: {
@@ -295,6 +306,11 @@ export class UniversitiesService {
         }),
         this.prisma.university.count({ where }),
       ]);
+      if (pageIds) {
+        universities.sort(
+          (a, b) => pageIds.indexOf(a.id) - pageIds.indexOf(b.id),
+        );
+      }
 
       const data = universities.map((uni) =>
         this.mapper.toListItemDto(uni as any, lang),
@@ -310,7 +326,7 @@ export class UniversitiesService {
           totalPages,
         },
       };
-      await this.cacheManager.set(cacheKey, result);
+      if (!order) await this.cacheManager.set(cacheKey, result);
       return result;
     } catch (error) {
       this.logger.error(
@@ -319,6 +335,28 @@ export class UniversitiesService {
       );
       throw error;
     }
+  }
+
+  /** The ids on one page of a list that follows a given order. */
+  private async pageInOrder(
+    where: Prisma.UniversityWhereInput,
+    order: string[],
+    skip: number,
+    take: number,
+  ): Promise<string[]> {
+    const place = new Map(order.map((id, index) => [id, index]));
+    const found = await this.prisma.university.findMany({
+      where,
+      select: { id: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    return found
+      .map(({ id }) => id)
+      .sort(
+        (a, b) =>
+          (place.get(a) ?? order.length) - (place.get(b) ?? order.length),
+      )
+      .slice(skip, skip + take);
   }
 
   async findOne(

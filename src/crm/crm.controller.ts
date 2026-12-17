@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
@@ -17,6 +18,8 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { ServiceActorGuard } from '../auth/guards/service-actor.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../common/enum/roles.enum';
+import { CrmVisitorsService } from '../visitors/crm-visitors.service';
+import { CrmVisitorsDto } from '../visitors/dto';
 import { CrmApplicantsService } from './crm-applicants.service';
 import { CrmAuthService } from './crm-auth.service';
 import { CrmServiceGuard } from './crm-service.guard';
@@ -41,6 +44,7 @@ export class CrmController {
   constructor(
     private readonly auth: CrmAuthService,
     private readonly applicants: CrmApplicantsService,
+    private readonly visitors: CrmVisitorsService,
   ) {}
 
   @Post('auth/verify')
@@ -69,6 +73,13 @@ export class CrmController {
   @HttpCode(HttpStatus.OK)
   resetPassword(@Body() dto: CrmResetPasswordDto) {
     return this.auth.resetPassword(dto);
+  }
+
+  /** Visitors of the site and their answers, in the order they changed. */
+  @Get('visitors')
+  @UseGuards(CrmServiceGuard)
+  visitorsPage(@Query() query: CrmVisitorsDto) {
+    return this.visitors.page(query);
   }
 
   /** The whole profile, including what is not sent over events (passport number, address). */

@@ -7,6 +7,7 @@ import {
   Param,
   Delete,
   Query,
+  Req,
   ParseUUIDPipe,
   HttpCode,
   HttpStatus,
@@ -34,12 +35,14 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../common/enum/roles.enum';
+import { VisitorsService } from '../visitors/visitors.service';
 
 @ApiTags('Mini Applications (Public)')
 @Controller('mini-applications')
 export class MiniApplicationsController {
   constructor(
     private readonly miniApplicationsService: MiniApplicationsService,
+    private readonly visitors: VisitorsService,
   ) {}
 
   @Post()
@@ -55,9 +58,15 @@ export class MiniApplicationsController {
   // @ApiResponse({ status: 404, description: 'University not found.' })
   @ApiBody({ type: CreateMiniApplicationDto })
   async create(
+    @Req() req: any,
     @Body() createMiniApplicationDto: CreateMiniApplicationDto,
   ): Promise<MiniApplication> {
-    return this.miniApplicationsService.create(createMiniApplicationDto);
+    // Ties the request to what the person told us in the quick form.
+    const visitorId = await this.visitors.requesting(req);
+    return this.miniApplicationsService.create(
+      createMiniApplicationDto,
+      visitorId,
+    );
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

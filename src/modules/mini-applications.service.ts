@@ -22,11 +22,13 @@ export class MiniApplicationsService {
   /** A request from the public site; edu-crm receives it within a second. */
   async create(
     createMiniApplicationDto: CreateMiniApplicationDto,
+    visitorId: string | null = null,
   ): Promise<MiniApplication> {
     const { source, ...data } = createMiniApplicationDto;
     return this.prisma.miniApplication.create({
       data: {
         ...data,
+        visitorId,
         // The services page sends what it knows in the notes; name its source.
         source:
           source ??

@@ -263,6 +263,7 @@ export async function loadMiniApplication(
     country: m.country,
     notes: m.notes,
     universityId: m.universityId,
+    visitorId: m.visitorId,
     status: m.status,
     statusChangedAt: m.statusChangedAt,
     createdAt: m.createdAt,

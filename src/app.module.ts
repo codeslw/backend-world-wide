@@ -55,6 +55,8 @@ import { OurServicesModule } from './our-services/our-services.module';
 import { CatalogEventsModule } from './catalog-events/catalog-events.module';
 import { CrmEventsModule } from './crm-events/crm-events.module';
 import { CrmModule } from './crm/crm.module';
+import { MatchingModule } from './matching/matching.module';
+import { VisitorsModule } from './visitors/visitors.module';
 
 @Module({
   imports: [
@@ -111,6 +113,8 @@ import { CrmModule } from './crm/crm.module';
     CatalogEventsModule,
     CrmEventsModule,
     CrmModule,
+    MatchingModule,
+    VisitorsModule,
     DbModule,
   ],
 

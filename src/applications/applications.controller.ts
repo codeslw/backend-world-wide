@@ -36,6 +36,7 @@ import {
 } from './dto/application-response.dto';
 import { ErrorResponseDto } from '../common/dto/error-response.dto';
 import { ForbiddenActionException } from '../common/exceptions/app.exceptions';
+import { VisitorsService } from '../visitors/visitors.service';
 
 // Define a custom request interface that includes the user property
 interface RequestWithUser extends Request {
@@ -50,7 +51,10 @@ interface RequestWithUser extends Request {
 @ApiTags('applications')
 @Controller('applications')
 export class ApplicationsController {
-  constructor(private readonly applicationsService: ApplicationsService) {}
+  constructor(
+    private readonly applicationsService: ApplicationsService,
+    private readonly visitors: VisitorsService,
+  ) {}
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -77,14 +81,16 @@ export class ApplicationsController {
     description: 'Profile not found',
     type: ErrorResponseDto,
   })
-  create(
+  async create(
     @Req() req: RequestWithUser,
     @Body() createApplicationDto: CreateApplicationDto,
   ) {
-    return this.applicationsService.create(
+    const application = await this.applicationsService.create(
       req.user.userId,
       createApplicationDto,
     );
+    await this.visitors.applied(req.user.userId);
+    return application;
   }
 
   @Get()

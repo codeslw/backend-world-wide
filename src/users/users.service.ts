@@ -13,6 +13,7 @@ import {
   PaginationOptions,
 } from '../common/filters/filter.interface';
 import { ProfilesService } from '../profiles/profiles.service';
+import { forgetVisitors } from '../visitors/forget';
 import {
   EntityNotFoundException,
   ConflictException,
@@ -566,6 +567,9 @@ export class UsersService {
             'This user has sent messages in other chats and cannot be deleted.',
           );
         }
+
+        // What their browsers did and answered goes with the account.
+        await forgetVisitors(tx, { userId: id });
 
         return tx.user.delete({
           where: { id },
