@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { PrismaService } from '../db/prisma.service';
 import { DigitalOceanModule } from '../digital-ocean/digital-ocean.module';
 import { UniversityAccreditationsController } from './university-accreditations.controller';
 import { UniversityAccreditationsService } from './university-accreditations.service';
@@ -7,7 +6,7 @@ import { UniversityAccreditationsService } from './university-accreditations.ser
 @Module({
   imports: [DigitalOceanModule],
   controllers: [UniversityAccreditationsController],
-  providers: [UniversityAccreditationsService, PrismaService],
+  providers: [UniversityAccreditationsService],
   exports: [UniversityAccreditationsService],
 })
 export class UniversityAccreditationsModule {}

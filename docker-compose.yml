@@ -20,7 +20,9 @@ services:
     environment:
       - NODE_ENV=production
       # This relies on the internal Docker network name 'world-wide-postgres'
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@world-wide-postgres:5432/${POSTGRES_DB:-world-wide-db}?schema=public
+      # One pool serves the whole API. Without a limit Prisma sizes it by CPU cores,
+      # which is too few on a small server and stalls requests under load.
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@world-wide-postgres:5432/${POSTGRES_DB:-world-wide-db}?schema=public&connection_limit=20&pool_timeout=10
       - SHADOW_DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@world-wide-postgres:5432/world-wide-shadow?schema=public
       - JWT_SECRET=${JWT_SECRET}
       - DIGITAL_OCEAN_ACCESS_KEY=${DIGITAL_OCEAN_ACCESS_KEY}

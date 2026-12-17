@@ -3,12 +3,11 @@ import { HttpModule } from '@nestjs/axios';
 import { FilesController } from './files.controller';
 import { FilesService } from './files.service';
 import { DigitalOceanModule } from '../digital-ocean/digital-ocean.module';
-import { PrismaService } from '../db/prisma.service';
 
 @Module({
   imports: [DigitalOceanModule, HttpModule],
   controllers: [FilesController],
-  providers: [FilesService, PrismaService],
+  providers: [FilesService],
   exports: [FilesService],
 })
 export class FilesModule {}
