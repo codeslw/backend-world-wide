@@ -72,6 +72,7 @@ export class UniversitiesRepository {
       hasScholarship,
       hasFullScholarship,
       canApplyWithoutLanguageCert,
+      isTop,
     } = filterDto;
 
     const where: Prisma.UniversityWhereInput = {};
@@ -83,6 +84,7 @@ export class UniversitiesRepository {
     if (canApplyWithoutLanguageCert === true) {
       where.canApplyWithoutLanguageCert = true;
     }
+    if (isTop === true) where.isTop = true;
     // Filter on the scholarships relation directly rather than the
     // denormalized hasScholarship/hasFullScholarship flags, which can drift
     // out of sync (they are only recalculated on scholarship CRUD and default
@@ -427,6 +429,15 @@ export class UniversitiesRepository {
       return [
         { isRecommended: 'desc' },
         { universityPrograms: { _count: 'desc' } },
+        ...last,
+      ];
+    }
+    // TOP universities lead; inside each group the world ranking decides.
+    if (sortBy === 'top') {
+      return [
+        { isTop: 'desc' },
+        ...(prioritizeRecommended ? [{ isRecommended: 'desc' }] : []),
+        { ranking: 'asc' },
         ...last,
       ];
     }

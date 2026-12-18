@@ -340,6 +340,7 @@ model University {
   youtubeVideoUrl         String?
   isMain                  Boolean                 @default(false)
   isRecommended           Boolean                 @default(false)
+  isTop                   Boolean                 @default(false)
   cityId                  String
   countryCode             Int
   createdAt               DateTime                @default(now())
@@ -373,6 +374,7 @@ model University {
   @@index([cityId])
   @@index([isMain])
   @@index([isRecommended])
+  @@index([isTop])
   @@index([canApplyWithoutLanguageCert])
   @@map("universities")
 }

@@ -310,6 +310,12 @@ export class UniversityFilterDto {
   @Transform(({ value }) => value === 'true' || value === true)
   canApplyWithoutLanguageCert?: boolean;
 
+  @ApiProperty({ description: 'Only universities with the TOP label', required: false })
+  @IsOptional()
+  @IsBoolean()
+  @Transform(({ value }) => value === 'true' || value === true)
+  isTop?: boolean;
+
   @ApiProperty({ description: 'Page number', required: false })
   @IsOptional()
   @IsInt()

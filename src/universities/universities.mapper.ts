@@ -87,6 +87,7 @@ export class UniversitiesMapper {
       additionalPhotoUrls: university.additionalPhotoUrls,
       youtubeVideoUrl: university.youtubeVideoUrl,
       isMain: university.isMain,
+      isTop: (university as any).isTop ?? false,
       createdAt: university.createdAt.toISOString(),
       updatedAt: university.updatedAt.toISOString(),
       universityPrograms:
@@ -240,6 +241,7 @@ export class UniversitiesMapper {
       logoUrl: university.logoUrl,
       isMain: university.isMain,
       isRecommended: (university as any).isRecommended ?? false,
+      isTop: (university as any).isTop ?? false,
       countryName: countryName || '',
       cityName: cityName || '',
       minTuitionFee,

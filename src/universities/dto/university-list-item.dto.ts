@@ -41,6 +41,9 @@ export class UniversityListItemDto {
   })
   isRecommended: boolean;
 
+  @ApiProperty({ description: 'Whether this university carries the TOP label' })
+  isTop: boolean;
+
   @ApiProperty({ description: 'Country name' })
   countryName: string;
 

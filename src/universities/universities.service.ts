@@ -240,7 +240,7 @@ export class UniversitiesService {
       const {
         page = 1,
         limit = 10,
-        sortBy = 'ranking',
+        sortBy = 'top',
         sortDirection = 'asc',
       } = filterDto;
 

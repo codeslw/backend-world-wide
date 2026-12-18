@@ -179,6 +179,9 @@ export class UniversityResponseDto {
   @ApiProperty({ description: 'Whether this university is featured as main' })
   isMain: boolean;
 
+  @ApiProperty({ description: 'Whether this university carries the TOP label' })
+  isTop: boolean;
+
   @ApiProperty({ description: 'Timestamp of creation' })
   createdAt: string;
 
