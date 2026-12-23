@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -36,6 +37,7 @@ import {
 import { CreateApplicationDocumentDto } from './dto/create-application-document.dto';
 import { CreateDocumentFromProfileDto } from './dto/create-document-from-profile.dto';
 import { UpdateApplicationDocumentStatusDto } from './dto/update-application-document-status.dto';
+import { SetReceiptDto } from './dto/set-receipt.dto';
 import { ApplicationDocumentResponseDto } from './dto/application-document-response.dto';
 import { ApplicationRequirementsResponseDto } from './dto/application-requirements-response.dto';
 import { InvalidDataException } from '../common/exceptions/app.exceptions';
@@ -138,6 +140,31 @@ export class ApplicationDocumentsController {
   ) {
     const ref = this.refFromQuery(partnerApplicationId, applicationId);
     return this.service.getRequirements(this.requester(req), ref);
+  }
+
+  @Put('receipts')
+  @Roles(Role.ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Mark a required document as received without a file, or decide on the mark (Admin only)',
+  })
+  async setReceipt(@Req() req: RequestWithUser, @Body() dto: SetReceiptDto) {
+    await this.service.setReceipt(this.requester(req), dto);
+  }
+
+  @Delete('receipts')
+  @Roles(Role.ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Take back a received mark (Admin only)' })
+  async removeReceipt(
+    @Req() req: RequestWithUser,
+    @Query('documentTypeId') documentTypeId: string,
+    @Query('partnerApplicationId') partnerApplicationId?: string,
+    @Query('applicationId') applicationId?: string,
+  ) {
+    const ref = this.refFromQuery(partnerApplicationId, applicationId);
+    await this.service.removeReceipt(this.requester(req), ref, documentTypeId);
   }
 
   @Patch(':id/status')

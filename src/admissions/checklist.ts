@@ -58,6 +58,15 @@ export interface ChecklistDocument {
   status: ApplicationDocumentStatus;
 }
 
+/** A required document marked as handed in without a file. */
+export interface Receipt {
+  requirementKey: string;
+  status: ApplicationDocumentStatus;
+  reviewNote: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 /** A file on the applicant's profile. */
 export interface ProfileFile {
   id: string;
@@ -100,6 +109,8 @@ export interface ChecklistItem<D> {
   status: ItemStatus;
   documents: D[];
   profileFiles: ProfileFile[];
+  /** Counts only while the item has no document of its own. */
+  receipt: Receipt | null;
 }
 
 export interface ChecklistStep<D> {
@@ -141,8 +152,12 @@ export const programItemKey = (kind: DocumentRequirementKind) => `kind:${kind}`;
 export function itemStatus(
   documents: { status: ApplicationDocumentStatus }[],
   hasProfileFile: boolean,
+  receipt?: { status: ApplicationDocumentStatus } | null,
 ): ItemStatus {
-  if (!documents.length) return hasProfileFile ? 'PENDING' : 'MISSING';
+  if (!documents.length) {
+    if (receipt) return receipt.status;
+    return hasProfileFile ? 'PENDING' : 'MISSING';
+  }
   if (documents.some((d) => d.status === 'APPROVED')) return 'APPROVED';
   if (documents.every((d) => d.status === 'REJECTED')) return 'REJECTED';
   if (documents.some((d) => d.status === 'IN_REVIEW')) return 'IN_REVIEW';
@@ -154,7 +169,11 @@ export function buildChecklist<D extends ChecklistDocument>(input: {
   program: ProgramRequirement[];
   documents: D[];
   profileFiles: ProfileFile[];
+  receipts?: Receipt[];
 }): Checklist<D> {
+  const receipts = new Map(
+    (input.receipts ?? []).map((r) => [r.requirementKey, r]),
+  );
   const asked = mergeProgram(input.program);
   const usedDocs = new Set<D>();
   const take = (match: (d: D) => boolean) => {
@@ -194,6 +213,7 @@ export function buildChecklist<D extends ChecklistDocument>(input: {
               d.requirementKind === type.kind),
         );
         const profileFiles = filesOf(type.kind);
+        const receipt = receipts.get(type.id) ?? null;
         return {
           key: type.id,
           documentTypeId: type.id,
@@ -207,9 +227,10 @@ export function buildChecklist<D extends ChecklistDocument>(input: {
           required: type.required || !!program?.required,
           fileTypes: type.fileTypes ?? [],
           maxSizeMb: type.maxSizeMb,
-          status: itemStatus(documents, profileFiles.length > 0),
+          status: itemStatus(documents, profileFiles.length > 0, receipt),
           documents,
           profileFiles,
+          receipt,
         };
       }),
     });
@@ -222,6 +243,7 @@ export function buildChecklist<D extends ChecklistDocument>(input: {
       (d) => !d.documentTypeId && d.requirementKind === kind,
     );
     const profileFiles = filesOf(kind);
+    const receipt = receipts.get(programItemKey(kind)) ?? null;
     programItems.push({
       key: programItemKey(kind),
       documentTypeId: null,
@@ -235,9 +257,10 @@ export function buildChecklist<D extends ChecklistDocument>(input: {
       required: program.required,
       fileTypes: PROGRAM_FILE_TYPES,
       maxSizeMb: PROGRAM_MAX_SIZE_MB,
-      status: itemStatus(documents, profileFiles.length > 0),
+      status: itemStatus(documents, profileFiles.length > 0, receipt),
       documents,
       profileFiles,
+      receipt,
     });
   }
   if (programItems.length) {

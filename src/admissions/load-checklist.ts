@@ -49,24 +49,28 @@ export async function loadChecklist(
   const programId =
     'programId' in owner ? owner.programId : owner.preferredProgram;
 
-  const [template, program, documents, profileFiles] = await Promise.all([
-    loadTemplate(db, programId),
-    db.programDocumentRequirement.findMany({
-      where: { requirement: { universityProgramId: programId } },
-      orderBy: { sortOrder: 'asc' },
-    }),
-    db.applicationDocument.findMany({
-      where:
-        ref.type === 'partner'
-          ? { partnerApplicationId: ref.id }
-          : { applicationId: ref.id },
-      include: DOCUMENT_INCLUDE,
-      orderBy: { createdAt: 'desc' },
-    }),
-    'partnerStudentId' in owner
-      ? studentProfileFiles(db, owner.partnerStudentId)
-      : clientProfileFiles(db, owner.profileId),
-  ]);
+  const byApplication =
+    ref.type === 'partner'
+      ? { partnerApplicationId: ref.id }
+      : { applicationId: ref.id };
+
+  const [template, program, documents, profileFiles, receipts] =
+    await Promise.all([
+      loadTemplate(db, programId),
+      db.programDocumentRequirement.findMany({
+        where: { requirement: { universityProgramId: programId } },
+        orderBy: { sortOrder: 'asc' },
+      }),
+      db.applicationDocument.findMany({
+        where: byApplication,
+        include: DOCUMENT_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+      }),
+      'partnerStudentId' in owner
+        ? studentProfileFiles(db, owner.partnerStudentId)
+        : clientProfileFiles(db, owner.profileId),
+      db.applicationDocumentReceipt.findMany({ where: byApplication }),
+    ]);
 
   return {
     templateId: template?.id ?? null,
@@ -76,6 +80,7 @@ export async function loadChecklist(
       program,
       documents,
       profileFiles,
+      receipts,
     }),
   };
 }

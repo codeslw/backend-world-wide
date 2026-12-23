@@ -730,6 +730,7 @@ model Application {
   university          University        @relation(fields: [preferredUniversity], references: [id])
   chats               Chat[]
   documents           ApplicationDocument[]
+  documentReceipts ApplicationDocumentReceipt[]
 
   @@index([profileId])
   @@index([status])
@@ -1414,6 +1415,31 @@ model ApplicationDocument {
   @@map("application_documents")
 }
 
+/// A requirement's document handed in without a file, and the verdict on it.
+model ApplicationDocumentReceipt {
+  id String @id @default(uuid())
+
+  // Polymorphic owner — exactly one of these is set.
+  partnerApplicationId String?
+  partnerApplication   PartnerApplication? @relation(fields: [partnerApplicationId], references: [id], onDelete: Cascade)
+  applicationId        String?
+  application          Application?        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  /// The checklist item: a document type id, or kind:<KIND>.
+  requirementKey String
+  /// IN_REVIEW (received), APPROVED or REJECTED.
+  status         ApplicationDocumentStatus @default(IN_REVIEW)
+  reviewNote     String?
+  markedById     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([partnerApplicationId, requirementKey])
+  @@unique([applicationId, requirementKey])
+  @@map("application_document_receipts")
+}
+
 enum ApplicationDocumentKind {
   STUDENT_DOC   // a document about/from the student (passport, transcript, etc.)
   REQUIREMENT   // an upload fulfilling a specific requirement document type
@@ -1485,6 +1511,7 @@ model PartnerApplication {
   // Normalized per-application documents (offer letters, requirement uploads,
   // admin-sent files, student records attached to this application).
   applicationDocuments ApplicationDocument[]
+  documentReceipts ApplicationDocumentReceipt[]
 
   /// Where the application was created: PORTAL, ADMIN or CRM (edu-crm).
   origin           String    @default("PORTAL")

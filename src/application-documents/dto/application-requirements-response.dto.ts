@@ -22,6 +22,14 @@ export class ProfileFileDto {
   @ApiPropertyOptional() createdAt?: Date | null;
 }
 
+/** The requirement's document was handed in without a file. */
+export class ReceiptDto {
+  @ApiProperty({ enum: ['IN_REVIEW', 'APPROVED', 'REJECTED'] }) status: string;
+  @ApiPropertyOptional() reviewNote?: string | null;
+  @ApiProperty() receivedAt: Date;
+  @ApiProperty() updatedAt: Date;
+}
+
 /** A single required document, with whatever currently fulfils it. */
 export class RequirementItemDto {
   @ApiProperty({
@@ -58,6 +66,12 @@ export class RequirementItemDto {
   documents: ApplicationDocumentResponseDto[];
   @ApiProperty({ type: [ProfileFileDto] })
   profileFiles: ProfileFileDto[];
+  @ApiPropertyOptional({
+    type: ReceiptDto,
+    description:
+      'Set while the requirement has no file and was marked received.',
+  })
+  receipt?: ReceiptDto | null;
 }
 
 /** A process step grouping its required document types. */

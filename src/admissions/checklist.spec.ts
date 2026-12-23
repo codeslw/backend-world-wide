@@ -188,3 +188,22 @@ describe('itemStatus', () => {
     expect(itemStatus([], false)).toBe('MISSING');
   });
 });
+
+describe('received without a file', () => {
+  const receipt = (status: 'IN_REVIEW' | 'APPROVED' | 'REJECTED') => ({
+    status,
+  });
+
+  it('decides an item that has no document', () => {
+    expect(itemStatus([], false, receipt('IN_REVIEW'))).toBe('IN_REVIEW');
+    expect(itemStatus([], true, receipt('APPROVED'))).toBe('APPROVED');
+    expect(itemStatus([], false, receipt('REJECTED'))).toBe('REJECTED');
+    expect(itemStatus([], false, null)).toBe('MISSING');
+  });
+
+  it('gives way to an uploaded file', () => {
+    expect(
+      itemStatus([{ status: 'PENDING' }], false, receipt('APPROVED')),
+    ).toBe('PENDING');
+  });
+});

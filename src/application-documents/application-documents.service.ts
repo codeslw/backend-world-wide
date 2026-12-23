@@ -10,6 +10,7 @@ import {
   RequirementItemDto,
 } from './dto/application-requirements-response.dto';
 import { CreateDocumentFromProfileDto } from './dto/create-document-from-profile.dto';
+import { SetReceiptDto } from './dto/set-receipt.dto';
 import {
   EntityNotFoundException,
   ForbiddenActionException,
@@ -499,6 +500,78 @@ export class ApplicationDocumentsService {
     return { id };
   }
 
+  // ── Received without a file ──────────────────────────────────────────────────
+
+  /**
+   * Marks a requirement's document as handed in without a file, or records the
+   * verdict on such a mark (admins). A requirement with a file is reviewed on
+   * the file instead.
+   */
+  async setReceipt(requester: Requester, dto: SetReceiptDto): Promise<void> {
+    const ref = this.refFromDto(dto);
+    await this.assertReviewer(requester, ref);
+    const loaded = await loadChecklist(this.prisma, ref);
+    if (!loaded) throw new EntityNotFoundException('Application', ref.id);
+    const item = loaded.checklist.steps
+      .flatMap((s) => s.requirements)
+      .find((r) => r.key === dto.documentTypeId);
+    if (!item) {
+      throw new InvalidDataException('This requirement is not on the checklist');
+    }
+    if (item.documents.length) {
+      throw new InvalidDataException('This requirement has a file: review the file');
+    }
+    const verdict = {
+      status: dto.status,
+      reviewNote: dto.reviewNote?.trim() || null,
+      markedById: requester.userId,
+    };
+    const key = { requirementKey: item.key };
+    await this.prisma.applicationDocumentReceipt.upsert({
+      where:
+        ref.type === 'partner'
+          ? { partnerApplicationId_requirementKey: { partnerApplicationId: ref.id, ...key } }
+          : { applicationId_requirementKey: { applicationId: ref.id, ...key } },
+      create: {
+        ...(ref.type === 'partner'
+          ? { partnerApplicationId: ref.id }
+          : { applicationId: ref.id }),
+        ...key,
+        ...verdict,
+      },
+      update: {
+        ...verdict,
+        // Received again after a rejection: that is when it arrived.
+        ...(dto.status === 'IN_REVIEW' && { createdAt: new Date() }),
+      },
+    });
+  }
+
+  /** Takes a mark back. */
+  async removeReceipt(
+    requester: Requester,
+    ref: ApplicationRef,
+    documentTypeId: string,
+  ): Promise<void> {
+    await this.assertReviewer(requester, ref);
+    if (!documentTypeId) throw new InvalidDataException('documentTypeId is required');
+    await this.prisma.applicationDocumentReceipt.deleteMany({
+      where: {
+        ...(ref.type === 'partner'
+          ? { partnerApplicationId: ref.id }
+          : { applicationId: ref.id }),
+        requirementKey: documentTypeId,
+      },
+    });
+  }
+
+  private async assertReviewer(requester: Requester, ref: ApplicationRef) {
+    if (requester.role !== Role.ADMIN) {
+      throw new ForbiddenActionException('Only an admin can review documents');
+    }
+    await this.assertAccess(requester, ref);
+  }
+
   // ── Requirements checklist ───────────────────────────────────────────────────
 
   /**
@@ -549,6 +622,15 @@ export class ApplicationDocumentsService {
       quantity: item.quantity,
       documents: item.documents.map((d) => this.mapToDto(d)),
       profileFiles: item.profileFiles.map((f) => this.mapProfileFile(f)),
+      receipt:
+        item.receipt && !item.documents.length
+          ? {
+              status: item.receipt.status,
+              reviewNote: item.receipt.reviewNote,
+              receivedAt: item.receipt.createdAt,
+              updatedAt: item.receipt.updatedAt,
+            }
+          : null,
     };
   }
 }
