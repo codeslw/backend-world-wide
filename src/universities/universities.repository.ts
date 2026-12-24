@@ -77,7 +77,7 @@ export class UniversitiesRepository {
 
     const where: Prisma.UniversityWhereInput = {};
 
-    if (countryCode) where.countryCode = Number(countryCode);
+    if (countryCode?.length) where.countryCode = { in: countryCode };
     if (cityId) where.cityId = cityId;
     if (universityId) where.id = universityId;
     if (type) where.type = type;

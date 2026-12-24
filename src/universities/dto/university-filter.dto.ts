@@ -12,6 +12,7 @@ import {
   IsBoolean,
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
+import { CountryCodesFilter } from '../../common/decorators/country-codes.decorator';
 import { UniversityType } from '../../common/enum/university-type.enum';
 import { StudyLevel } from '../../common/enum/study-level.enum';
 import { Currency } from '../../common/enum/currency.enum';
@@ -22,11 +23,8 @@ export class UniversityFilterDto {
   @IsString()
   search?: string;
 
-  @ApiProperty({ description: 'Country code', required: false })
-  @IsOptional()
-  @IsInt()
-  @Type(() => Number)
-  countryCode?: number;
+  @CountryCodesFilter()
+  countryCode?: number[];
 
   @ApiProperty({ description: 'City ID', required: false })
   @IsOptional()

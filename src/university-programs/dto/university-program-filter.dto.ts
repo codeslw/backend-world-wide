@@ -14,6 +14,7 @@ import {
   Min,
 } from 'class-validator';
 import { PaginationDto } from '../../common/dto/pagination.dto';
+import { CountryCodesFilter } from '../../common/decorators/country-codes.decorator';
 
 export const UNIVERSITY_PROGRAM_SORT_FIELDS = [
   'tuitionFee',
@@ -79,11 +80,8 @@ export class UniversityProgramFilterDto extends PaginationDto {
   @IsUUID()
   campusId?: string;
 
-  @ApiPropertyOptional({ description: 'Filter by country code' })
-  @IsOptional()
-  @IsInt()
-  @Type(() => Number)
-  countryCode?: number;
+  @CountryCodesFilter()
+  countryCode?: number[];
 
   @ApiPropertyOptional({ description: 'Filter by city' })
   @IsOptional()

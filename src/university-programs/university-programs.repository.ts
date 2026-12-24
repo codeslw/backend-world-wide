@@ -122,8 +122,7 @@ export class UniversityProgramsRepository {
     }
 
     const universityWhere: Prisma.UniversityWhereInput = {};
-    if (countryCode !== undefined)
-      universityWhere.countryCode = Number(countryCode);
+    if (countryCode?.length) universityWhere.countryCode = { in: countryCode };
     if (cityId) universityWhere.cityId = cityId;
     if (Object.keys(universityWhere).length > 0)
       where.university = universityWhere;

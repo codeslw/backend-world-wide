@@ -249,7 +249,7 @@ export class UniversitiesService {
       });
       // Recommended-first ordering only when listing within a single country
       // (e.g. the country page), not in global search/listing.
-      const prioritizeRecommended = filterDto.countryCode !== undefined;
+      const prioritizeRecommended = filterDto.countryCode?.length === 1;
       const orderBy = this.repository.getSortConfig(
         sortBy,
         sortDirection,
