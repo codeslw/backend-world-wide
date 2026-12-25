@@ -9,8 +9,12 @@ import {
   UseGuards,
   Req,
   Query,
+  Put,
+  UploadedFile,
 } from '@nestjs/common';
 import { PartnerStudentsService } from './partner-students.service';
+import { AvatarsService } from '../avatars/avatars.service';
+import { PhotoUpload } from '../avatars/avatar-upload';
 import { PartnerOrganizationsService } from '../partner-organizations/partner-organizations.service';
 import { PartnerAuditService } from '../partner-audit/partner-audit.service';
 import { CreatePartnerStudentDto } from './dto/create-partner-student.dto';
@@ -36,6 +40,7 @@ export class PartnerStudentsController {
     private readonly partnerStudentsService: PartnerStudentsService,
     private readonly partnerOrgs: PartnerOrganizationsService,
     private readonly audit: PartnerAuditService,
+    private readonly avatars: AvatarsService,
   ) {}
 
   /**
@@ -156,6 +161,46 @@ export class PartnerStudentsController {
   }
 
   @Roles(Role.PARTNER, Role.ADMIN)
+  @ApiOperation({ summary: "Set a student's photo (JPEG, PNG or WebP, 5 MB)" })
+  @PhotoUpload()
+  @Put(':id/photo')
+  async setPhoto(
+    @Req() req,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    const partnerIds = await this.visiblePartnerIds(req);
+    const student = await this.partnerStudentsService.findOne(id, partnerIds);
+    const result = await this.avatars.setForStudent(id, student.photoUrl, file);
+    await this.auditPhoto(req, student);
+    return result;
+  }
+
+  @Roles(Role.PARTNER, Role.ADMIN)
+  @ApiOperation({ summary: "Remove a student's photo" })
+  @Delete(':id/photo')
+  async removePhoto(@Req() req, @Param('id') id: string) {
+    const partnerIds = await this.visiblePartnerIds(req);
+    const student = await this.partnerStudentsService.findOne(id, partnerIds);
+    const result = await this.avatars.clearForStudent(id, student.photoUrl);
+    await this.auditPhoto(req, student);
+    return result;
+  }
+
+  private async auditPhoto(req, student: { id: string }) {
+    await this.audit.log({
+      action: 'STUDENT_UPDATED',
+      actorId: req.user.userId,
+      actorRole: req.user.role,
+      ipAddress: req.ip,
+      targetType: 'PartnerStudent',
+      targetId: student.id,
+      targetLabel: this.studentLabel(student),
+      metadata: { fields: ['photo'] },
+    });
+  }
+
+  @Roles(Role.PARTNER, Role.ADMIN)
   @ApiOperation({ summary: 'Delete a partner student' })
   @ApiResponse({ status: 200, description: 'Student successfully removed' })
   @Delete(':id')
@@ -165,6 +210,7 @@ export class PartnerStudentsController {
       .findOne(id, partnerIds)
       .catch(() => null);
     const result = await this.partnerStudentsService.remove(id, partnerIds);
+    await this.avatars.discard(existing?.photoUrl);
     await this.audit.log({
       action: 'STUDENT_DELETED',
       actorId: req.user.userId,

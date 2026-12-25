@@ -12,6 +12,14 @@ export class UserResponseDto {
   @ApiProperty({ description: 'User role', enum: Role })
   role: Role;
 
+  @ApiProperty({
+    description: 'Profile photo URL, if one was uploaded',
+    type: String,
+    required: false,
+    nullable: true,
+  })
+  avatarUrl?: string | null;
+
   @ApiProperty({ description: 'User creation date' })
   createdAt: Date;
 

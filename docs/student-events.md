@@ -28,7 +28,9 @@ document counts and expiry dates stay current.
   organizationId?, firstName, lastName, middleName, phone, email, accountEmail?,
   dateOfBirth, gender, nationality, country, city, passportExpiryDate, hasPassport,
   leadSource, profile {desiredLevel, education[], tests[]}, documentKinds[],
-  documentExpiries[], origin, createdAt, updatedAt`. Passport numbers and addresses
+  documentExpiries[], avatarUrl, origin, createdAt, updatedAt` (`avatarUrl`: the
+  optional photo's public URL, `null` without one; it flows one way, to the CRM).
+  Passport numbers and addresses
   are not published; the CRM reads the full profile through `GET /crm/applicants/:kind/:id`.
 - **Applications**: `id, kind, applicantId, partnerId?, organizationId?,
   universityId, programId, intakeSeason, intakeYear, intakeId, status, stage,

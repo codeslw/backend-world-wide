@@ -11,6 +11,7 @@ import { CreateChatDto } from './dto/create-chat.dto';
 import { CreateMessageDto } from './dto/create-message.dto';
 import { UpdateChatStatusDto } from './dto/update-chat-status.dto';
 import { FilesService } from '../files/files.service';
+import { PartnerOrganizationsService } from '../partner-organizations/partner-organizations.service';
 import { ChatGateway } from './chat.gateway';
 // Use Prisma-generated types directly
 import {
@@ -85,6 +86,7 @@ export class ChatService {
   constructor(
     private prisma: PrismaService,
     private filesService: FilesService,
+    private partnerOrgs: PartnerOrganizationsService,
     // Use forwardRef to handle circular dependency with Gateway
     @Inject(forwardRef(() => ChatGateway))
     private chatGateway?: ChatGateway,
@@ -128,6 +130,8 @@ export class ChatService {
   // --- Chat Methods ---
 
   async createChat(userId: string, createChatDto: CreateChatDto) {
+    await this.assertOwnApplications(userId, createChatDto);
+
     // Per-application chats are idempotent: at most one chat per (application,
     // creator). If one already exists, return it instead of creating a duplicate.
     const applicationScope = createChatDto.partnerApplicationId
@@ -143,7 +147,7 @@ export class ChatService {
           clientId: userId,
         },
         include: {
-          client: { select: { id: true, email: true, profile: true, role: true } },
+          client: { select: { id: true, email: true, profile: true, role: true, avatarUrl: true } },
           messages: { orderBy: { createdAt: 'asc' }, take: 1 },
         },
       });
@@ -167,7 +171,7 @@ export class ChatService {
       },
       include: {
         client: {
-          select: { id: true, email: true, profile: true, role: true },
+          select: { id: true, email: true, profile: true, role: true, avatarUrl: true },
         },
       }, // Include client details
     });
@@ -194,25 +198,51 @@ export class ChatService {
     };
   }
 
+  /**
+   * Refuses a chat about an application the user may not see: its chat list
+   * would show them whose it is. The same answer as for an id that does not
+   * exist, so ids cannot be probed.
+   */
+  private async assertOwnApplications(
+    userId: string,
+    { applicationId, partnerApplicationId }: CreateChatDto,
+  ) {
+    if (applicationId) {
+      const own = await this.prisma.application.count({
+        where: { id: applicationId, profile: { userId } },
+      });
+      if (!own) throw new NotFoundException('Application not found');
+    }
+    if (partnerApplicationId) {
+      // Who may see a partner application: the same rule as the partner's list.
+      const partnerIds =
+        await this.partnerOrgs.resolveVisiblePartnerIds(userId);
+      const visible = await this.prisma.partnerApplication.count({
+        where: { id: partnerApplicationId, partnerId: { in: partnerIds } },
+      });
+      if (!visible) throw new NotFoundException('Application not found');
+    }
+  }
+
   async getChatById(chatId: string, userId: string, userRole: PrismaRole) {
     const chatPrisma = await this.prisma.chat.findUnique({
       where: { id: chatId },
       include: {
         client: {
-          select: { id: true, email: true, profile: true, role: true },
+          select: { id: true, email: true, profile: true, role: true, avatarUrl: true },
         },
-        admin: { select: { id: true, email: true, profile: true, role: true } },
+        admin: { select: { id: true, email: true, profile: true, role: true, avatarUrl: true } },
         messages: {
           orderBy: { createdAt: 'desc' }, // Fetch latest first for initial view
           take: 20,
           include: {
             sender: {
-              select: { id: true, email: true, role: true, profile: true },
+              select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
             },
             replyTo: {
               include: {
                 sender: {
-                  select: { id: true, email: true, role: true, profile: true },
+                  select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
                 },
               },
             },
@@ -282,15 +312,15 @@ export class ChatService {
       orderBy: { updatedAt: 'desc' },
       include: {
         client: {
-          select: { id: true, email: true, profile: true, role: true },
+          select: { id: true, email: true, profile: true, role: true, avatarUrl: true },
         },
-        admin: { select: { id: true, email: true, profile: true, role: true } },
+        admin: { select: { id: true, email: true, profile: true, role: true, avatarUrl: true } },
         messages: {
           orderBy: { createdAt: 'desc' },
           take: 1, // Only fetch the last message for preview
           include: {
             sender: {
-              select: { id: true, email: true, role: true, profile: true },
+              select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
             },
           },
         },
@@ -302,7 +332,13 @@ export class ChatService {
             intakeSeason: true,
             intakeYear: true,
             partnerStudent: {
-              select: { firstName: true, lastName: true, email: true },
+              select: {
+                firstName: true,
+                lastName: true,
+                email: true,
+                photoUrl: true,
+                partnerId: true,
+              },
             },
             university: { select: { name: true } },
             program: { select: { title: true } },
@@ -330,11 +366,23 @@ export class ChatService {
       unreadCounts.map((item) => [item.chatId, item._count.id]),
     );
 
+    // Chats opened before ownership was checked may point at another agency's
+    // application, so only its own agency (and admins) is told what it is.
+    const visiblePartnerIds =
+      userRole === PrismaRole.PARTNER &&
+      chatsPrisma.some((chat) => (chat as any).partnerApplication)
+        ? new Set(await this.partnerOrgs.resolveVisiblePartnerIds(userId))
+        : null;
+    const maySee = (student?: { partnerId: string }) =>
+      userRole === PrismaRole.ADMIN ||
+      !!visiblePartnerIds?.has(student?.partnerId);
+
     return chatsPrisma.map((chat) => {
       const lastMessageDto = chat.messages[0]
         ? mapMessageToDto(chat.messages[0], userId, this.resolveFileUrl)
         : null;
       const app = chat.partnerApplication as any;
+      const shown = app && maySee(app.partnerStudent);
       return {
         id: chat.id,
         client: chat.client,
@@ -344,8 +392,8 @@ export class ChatService {
         updatedAt: chat.updatedAt,
         messages: lastMessageDto ? [lastMessageDto] : [],
         unreadCount: unreadCountMap.get(chat.id) || 0,
-        partnerApplicationId: chat.partnerApplicationId,
-        partnerApplication: app
+        partnerApplicationId: shown ? chat.partnerApplicationId : null,
+        partnerApplication: shown
           ? {
               id: app.id,
               status: app.status,
@@ -355,6 +403,7 @@ export class ChatService {
                 ? `${app.partnerStudent.firstName} ${app.partnerStudent.lastName}`
                 : null,
               studentEmail: app.partnerStudent?.email ?? null,
+              studentPhotoUrl: app.partnerStudent?.photoUrl ?? null,
               universityName: app.university?.name ?? null,
               programName: app.program?.title ?? null,
             }
@@ -386,20 +435,21 @@ export class ChatService {
             select: {
               id: true,
               email: true,
+              avatarUrl: true,
               role: true,
               profile: true,
               partnerOrganization: { select: { name: true } },
             },
           },
           admin: {
-            select: { id: true, email: true, role: true, profile: true },
+            select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
           },
           messages: {
             orderBy: { createdAt: 'desc' },
             take: 1,
             include: {
               sender: {
-                select: { id: true, email: true, role: true, profile: true },
+                select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
               },
             },
           },
@@ -410,7 +460,12 @@ export class ChatService {
               intakeSeason: true,
               intakeYear: true,
               partnerStudent: {
-                select: { firstName: true, lastName: true, email: true },
+                select: {
+                firstName: true,
+                lastName: true,
+                email: true,
+                photoUrl: true,
+              },
               },
               university: { select: { name: true } },
               program: { select: { title: true } },
@@ -463,6 +518,7 @@ export class ChatService {
                 ? `${app.partnerStudent.firstName} ${app.partnerStudent.lastName}`
                 : null,
               studentEmail: app.partnerStudent?.email ?? null,
+              studentPhotoUrl: app.partnerStudent?.photoUrl ?? null,
               universityName: app.university?.name ?? null,
               programName: app.program?.title ?? null,
             }
@@ -526,18 +582,19 @@ export class ChatService {
             select: {
               id: true,
               email: true,
+              avatarUrl: true,
               role: true,
               profile: true,
               partnerOrganization: { select: { name: true } },
             },
           },
-          admin: { select: { id: true, email: true, role: true, profile: true } },
+          admin: { select: { id: true, email: true, role: true, profile: true, avatarUrl: true } },
           messages: {
             orderBy: { createdAt: 'desc' },
             take: 1,
             include: {
               sender: {
-                select: { id: true, email: true, role: true, profile: true },
+                select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
               },
             },
           },
@@ -548,7 +605,12 @@ export class ChatService {
               intakeSeason: true,
               intakeYear: true,
               partnerStudent: {
-                select: { firstName: true, lastName: true, email: true },
+                select: {
+                firstName: true,
+                lastName: true,
+                email: true,
+                photoUrl: true,
+              },
               },
               university: { select: { name: true } },
               program: { select: { title: true } },
@@ -607,6 +669,7 @@ export class ChatService {
               ? `${pApp.partnerStudent.firstName} ${pApp.partnerStudent.lastName}`.trim()
               : null,
             studentEmail: pApp.partnerStudent?.email ?? null,
+            studentPhotoUrl: pApp.partnerStudent?.photoUrl ?? null,
             universityName: pApp.university?.name ?? null,
             programName: pApp.program?.title ?? null,
           }
@@ -622,6 +685,7 @@ export class ChatService {
                   null
                 : null,
               studentEmail: uApp.profile?.email ?? null,
+              studentPhotoUrl: chat.client?.avatarUrl ?? null,
               universityName: uApp.university?.name ?? null,
               programName: uApp.program?.title ?? null,
             }
@@ -670,7 +734,7 @@ export class ChatService {
         status: ChatStatus.ACTIVE,
       },
       include: {
-        admin: { select: { id: true, email: true, profile: true, role: true } },
+        admin: { select: { id: true, email: true, profile: true, role: true, avatarUrl: true } },
       },
     });
 
@@ -713,7 +777,7 @@ export class ChatService {
       where: { id: chatId },
       data: { status: updateChatStatusDto.status },
       include: {
-        admin: { select: { id: true, email: true, profile: true, role: true } },
+        admin: { select: { id: true, email: true, profile: true, role: true, avatarUrl: true } },
       },
     });
 
@@ -810,7 +874,7 @@ export class ChatService {
         // Fetch admin details for notification
         assignedAdminInfo = await this.prisma.user.findUnique({
           where: { id: userId },
-          select: { id: true, email: true, role: true, profile: true },
+          select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
         });
 
         if (!assignedAdminInfo)
@@ -898,12 +962,12 @@ export class ChatService {
       data: messageData,
       include: {
         sender: {
-          select: { id: true, email: true, role: true, profile: true },
+          select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
         },
         replyTo: {
           include: {
             sender: {
-              select: { id: true, email: true, role: true, profile: true },
+              select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
             },
           },
         },
@@ -964,12 +1028,12 @@ export class ChatService {
         take: limit,
         include: {
           sender: {
-            select: { id: true, email: true, role: true, profile: true },
+            select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
           },
           replyTo: {
             include: {
               sender: {
-                select: { id: true, email: true, role: true, profile: true },
+                select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
               },
             },
           },
@@ -1072,12 +1136,12 @@ export class ChatService {
       data: { status },
       include: {
         sender: {
-          select: { id: true, email: true, role: true, profile: true },
+          select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
         },
         replyTo: {
           include: {
             sender: {
-              select: { id: true, email: true, role: true, profile: true },
+              select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
             },
           },
         },
@@ -1269,12 +1333,12 @@ export class ChatService {
       },
       include: {
         sender: {
-          select: { id: true, email: true, role: true, profile: true },
+          select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
         },
         replyTo: {
           include: {
             sender: {
-              select: { id: true, email: true, role: true, profile: true },
+              select: { id: true, email: true, role: true, profile: true, avatarUrl: true },
             },
           },
         },

@@ -224,6 +224,7 @@ async function loadPartnerAccount(
       id: true,
       email: true,
       role: true,
+      avatarUrl: true,
       updatedAt: true,
       profile: {
         select: { firstName: true, lastName: true, phoneNumber: true },
@@ -246,6 +247,7 @@ async function loadPartnerAccount(
   return {
     id: user.id,
     email: user.email,
+    avatarUrl: user.avatarUrl,
     phone: toE164(user.profile?.phoneNumber),
     firstName: user.profile?.firstName ?? null,
     lastName: user.profile?.lastName ?? null,

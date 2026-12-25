@@ -30,6 +30,7 @@ export async function loadAdminAccount(
       email: true,
       role: true,
       passwordChangedAt: true,
+      avatarUrl: true,
       createdAt: true,
       updatedAt: true,
       profile: {
@@ -45,6 +46,7 @@ export async function loadAdminAccount(
     firstName: name.firstName,
     lastName: name.lastName,
     phone: user.profile?.phoneNumber ?? null,
+    avatarUrl: user.avatarUrl,
     passwordChangedAt: user.passwordChangedAt,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
@@ -62,6 +64,7 @@ export async function loadPartnerStudent(
   return {
     id: s.id,
     kind: 'partner',
+    avatarUrl: s.photoUrl,
     partnerId: s.partnerId,
     organizationId: await partnerOrganizationId(db, s.partnerId),
     firstName: s.firstName,
@@ -101,6 +104,7 @@ export async function loadClientApplicant(
       id: true,
       email: true,
       role: true,
+      avatarUrl: true,
       createdAt: true,
       updatedAt: true,
       profile: {
@@ -118,6 +122,7 @@ export async function loadClientApplicant(
   return {
     id: user.id,
     kind: 'client',
+    avatarUrl: user.avatarUrl,
     profileId: p?.id ?? null,
     ...personName(p),
     middleName: p?.middleName ?? null,

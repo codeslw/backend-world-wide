@@ -11,6 +11,9 @@ import {
   Post,
   Query,
   UseGuards,
+  Delete,
+  Put,
+  UploadedFile,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -23,6 +26,9 @@ import { CrmVisitorsDto } from '../visitors/dto';
 import { CrmApplicantsService } from './crm-applicants.service';
 import { CrmAuthService } from './crm-auth.service';
 import { CrmServiceGuard } from './crm-service.guard';
+import { AvatarsService, CRM_PHOTO_FOLDER } from '../avatars/avatars.service';
+import { PhotoUpload } from '../avatars/avatar-upload';
+import { CrmDiscardPhotoDto } from './dto/crm-photo.dto';
 import {
   CrmChangePasswordDto,
   CrmForgotPasswordDto,
@@ -45,7 +51,44 @@ export class CrmController {
     private readonly auth: CrmAuthService,
     private readonly applicants: CrmApplicantsService,
     private readonly visitors: CrmVisitorsService,
+    private readonly avatars: AvatarsService,
   ) {}
+
+  // An admin's photo belongs to their account here, wherever it is changed.
+
+  @Put('avatars/admins/:userId')
+  @UseGuards(CrmServiceGuard)
+  @PhotoUpload()
+  async setAdminPhoto(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    await this.auth.requireAdmin(userId);
+    return this.avatars.setForUser(userId, file);
+  }
+
+  @Delete('avatars/admins/:userId')
+  @UseGuards(CrmServiceGuard)
+  async removeAdminPhoto(@Param('userId', ParseUUIDPipe) userId: string) {
+    await this.auth.requireAdmin(userId);
+    return this.avatars.clearForUser(userId);
+  }
+
+  // edu-crm's own staff have no account here; it only stores their photo.
+
+  @Post('avatars')
+  @UseGuards(CrmServiceGuard)
+  @PhotoUpload()
+  async storeStaffPhoto(@UploadedFile() file: Express.Multer.File) {
+    return { avatarUrl: await this.avatars.store(file, CRM_PHOTO_FOLDER) };
+  }
+
+  @Delete('avatars')
+  @UseGuards(CrmServiceGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  discardStaffPhoto(@Body() dto: CrmDiscardPhotoDto) {
+    return this.avatars.discard(dto.url, CRM_PHOTO_FOLDER);
+  }
 
   @Post('auth/verify')
   @UseGuards(CrmServiceGuard)

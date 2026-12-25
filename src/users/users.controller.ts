@@ -8,8 +8,13 @@ import {
   Delete,
   UseGuards,
   Query,
+  Put,
+  Req,
+  UploadedFile,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
+import { AvatarsService } from '../avatars/avatars.service';
+import { PhotoUpload } from '../avatars/avatar-upload';
 import { CreateUserDto } from './dto/create-user.dto';
 import { CreateAdminUserDto } from './dto/create-admin-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -37,7 +42,60 @@ import { ErrorResponseDto } from '../common/dto/error-response.dto';
 @ApiTags('users')
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly avatars: AvatarsService,
+  ) {}
+
+  // The `me` routes come before `:id`, which would otherwise take them.
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'The signed-in account, with its photo' })
+  @ApiResponse({ status: 200, type: UserResponseDto })
+  findMe(@Req() req) {
+    return this.usersService.findOne(req.user.userId);
+  }
+
+  @Put('me/avatar')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Set your profile photo (JPEG, PNG or WebP, 5 MB)' })
+  @PhotoUpload()
+  setMyAvatar(@Req() req, @UploadedFile() file: Express.Multer.File) {
+    return this.avatars.setForUser(req.user.userId, file);
+  }
+
+  @Delete('me/avatar')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Remove your profile photo' })
+  removeMyAvatar(@Req() req) {
+    return this.avatars.clearForUser(req.user.userId);
+  }
+
+  @Put(':id/avatar')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: "Set a user's profile photo (Admin only)" })
+  @PhotoUpload()
+  setAvatar(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.avatars.setForUser(id, file);
+  }
+
+  @Delete(':id/avatar')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: "Remove a user's profile photo (Admin only)" })
+  removeAvatar(@Param('id') id: string) {
+    return this.avatars.clearForUser(id);
+  }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ADMIN)

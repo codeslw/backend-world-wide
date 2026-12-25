@@ -13,6 +13,7 @@ import {
   PaginationOptions,
 } from '../common/filters/filter.interface';
 import { ProfilesService } from '../profiles/profiles.service';
+import { AvatarsService } from '../avatars/avatars.service';
 import { forgetVisitors } from '../visitors/forget';
 import {
   EntityNotFoundException,
@@ -27,6 +28,7 @@ export class UsersService {
     private prisma: PrismaService,
     private filterService: FilterService,
     private profilesService: ProfilesService,
+    private avatars: AvatarsService,
   ) {}
 
   async create(createUserDto: CreateUserDto) {
@@ -421,9 +423,27 @@ export class UsersService {
         defaultSortDirection: 'desc',
       };
 
+      // applyPagination has no `select`, and without one Prisma returns every
+      // column, the password hash included.
+      const safeUsers = {
+        count: (args) => this.prisma.user.count(args),
+        findMany: ({ include: _, ...args }) =>
+          this.prisma.user.findMany({
+            ...args,
+            select: {
+              id: true,
+              email: true,
+              role: true,
+              avatarUrl: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          }),
+      };
+
       // Apply pagination and get results
       return this.filterService.applyPagination(
-        this.prisma.user,
+        safeUsers,
         where,
         paginationDto,
         null,
@@ -444,6 +464,7 @@ export class UsersService {
           id: true,
           email: true,
           role: true,
+          avatarUrl: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -490,6 +511,7 @@ export class UsersService {
           id: true,
           email: true,
           role: true,
+          avatarUrl: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -538,7 +560,12 @@ export class UsersService {
 
       // A partner owns an organization (created together with the account).
       // It can go with its owner, unless other people still belong to it.
-      return await this.prisma.$transaction(async (tx) => {
+      // Photos go with the account and, for a partner, its students.
+      const students = await this.prisma.partnerStudent.findMany({
+        where: { partnerId: id, photoUrl: { not: null } },
+        select: { photoUrl: true },
+      });
+      const removed = await this.prisma.$transaction(async (tx) => {
         const org = await tx.partnerOrganization.findUnique({
           where: { ownerId: id },
           select: { id: true, _count: { select: { members: true } } },
@@ -580,6 +607,13 @@ export class UsersService {
           },
         });
       });
+      for (const url of [
+        existingUser.avatarUrl,
+        ...students.map((student) => student.photoUrl),
+      ]) {
+        await this.avatars.discard(url);
+      }
+      return removed;
     } catch (error) {
       // If it's already our custom exception, just rethrow it
       if (

@@ -10,7 +10,14 @@ import {
   MessageBody,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { Inject, Logger, UseGuards, forwardRef } from '@nestjs/common';
+import {
+  Inject,
+  Logger,
+  UseFilters,
+  UseGuards,
+  forwardRef,
+} from '@nestjs/common';
+import { ChatSocketExceptionFilter } from './ws-exception.filter';
 import { CreateMessageDto } from './dto/create-message.dto';
 import { WsJwtGuard } from '../auth/guards/ws-jwt.guard';
 import { JwtService } from '@nestjs/jwt';
@@ -49,6 +56,7 @@ interface AuthenticatedSocket extends Socket {
     origin: '*', // In production, restrict this to your frontend domain
   },
 })
+@UseFilters(ChatSocketExceptionFilter)
 export class ChatGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
 {
@@ -98,7 +106,7 @@ export class ChatGateway
       const payload = this.jwtService.verify(token);
       const user = await this.prisma.user.findUnique({
         where: { id: payload.sub },
-        select: { id: true, email: true, role: true },
+        select: { id: true, email: true, role: true, avatarUrl: true },
       });
 
       if (!user) {
@@ -190,8 +198,8 @@ export class ChatGateway
       const chat = await this.prisma.chat.findUnique({
         where: { id: chatId },
         include: {
-          client: { select: { id: true, email: true, role: true } },
-          admin: { select: { id: true, email: true, role: true } },
+          client: { select: { id: true, email: true, role: true, avatarUrl: true } },
+          admin: { select: { id: true, email: true, role: true, avatarUrl: true } },
         },
       });
 

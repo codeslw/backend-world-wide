@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   Logger,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { EmailOtpPurpose, Prisma } from '@prisma/client';
@@ -21,6 +22,7 @@ const IDENTITY = {
   id: true,
   email: true,
   role: true,
+  avatarUrl: true,
   password: true,
   passwordChangedAt: true,
   profile: { select: { firstName: true, lastName: true, phoneNumber: true } },
@@ -50,6 +52,13 @@ export class CrmAuthService {
     return rows.find((r) => r.email.toLowerCase() === wanted) ?? null;
   }
 
+  async requireAdmin(userId: string): Promise<void> {
+    const found = await this.prisma.user.count({
+      where: { id: userId, role: 'ADMIN' },
+    });
+    if (!found) throw new NotFoundException('Administrator not found');
+  }
+
   async verify(dto: CrmVerifyDto) {
     const user = await this.findAdmin(dto.email);
     const ok = await bcrypt.compare(dto.password, user?.password ?? DUMMY_HASH);
@@ -59,6 +68,7 @@ export class CrmAuthService {
     return {
       id: user.id,
       email: user.email,
+      avatarUrl: user.avatarUrl,
       firstName: user.profile?.firstName ?? null,
       lastName: user.profile?.lastName ?? null,
       phone: user.profile?.phoneNumber ?? null,

@@ -111,6 +111,7 @@ export class PartnerOrganizationsService {
           select: {
             id: true,
             email: true,
+            avatarUrl: true,
             profile: { select: { firstName: true, lastName: true } },
           },
         },
@@ -150,6 +151,7 @@ export class PartnerOrganizationsService {
           select: {
             id: true,
             email: true,
+            avatarUrl: true,
             profile: { select: { firstName: true, lastName: true } },
           },
         },
@@ -159,6 +161,7 @@ export class PartnerOrganizationsService {
               select: {
                 id: true,
                 email: true,
+                avatarUrl: true,
                 profile: { select: { firstName: true, lastName: true } },
               },
             },
@@ -251,6 +254,7 @@ export class PartnerOrganizationsService {
           select: {
             id: true,
             email: true,
+            avatarUrl: true,
             profile: { select: { firstName: true, lastName: true } },
           },
         },

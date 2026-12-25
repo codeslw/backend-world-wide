@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { toE164 } from '../catalog-events/catalog-snapshots';
 import { PrismaService } from '../db/prisma.service';
+import { AvatarsService } from '../avatars/avatars.service';
 import { CreatePartnerMemberDto } from './dto/create-partner-member.dto';
 import { SetPermissionsDto } from './dto/set-permissions.dto';
 import {
@@ -14,7 +15,10 @@ import { PartnerRole } from '@prisma/client';
 
 @Injectable()
 export class PartnerMembersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private avatars: AvatarsService,
+  ) {}
 
   async findAll(organizationId: string) {
     const org = await this.prisma.partnerOrganization.findUnique({
@@ -33,6 +37,7 @@ export class PartnerMembersService {
       id: org.ownerId,
       userId: org.ownerId,
       email: org.owner.email,
+      avatarUrl: org.owner.avatarUrl,
       firstName: (org.owner as any).profile?.firstName || '',
       lastName: (org.owner as any).profile?.lastName || '',
       role: PartnerRole.OWNER,
@@ -44,6 +49,7 @@ export class PartnerMembersService {
       id: m.id,
       userId: m.userId,
       email: m.user.email,
+      avatarUrl: m.user.avatarUrl,
       firstName: (m.user as any).profile?.firstName || '',
       lastName: (m.user as any).profile?.lastName || '',
       role: m.role,
@@ -96,6 +102,7 @@ export class PartnerMembersService {
       id: member.id,
       userId: member.userId,
       email: member.user.email,
+      avatarUrl: member.user.avatarUrl,
       firstName: (member.user as any).profile?.firstName || '',
       lastName: (member.user as any).profile?.lastName || '',
       role: member.role,
@@ -111,7 +118,17 @@ export class PartnerMembersService {
     if (!member) throw new EntityNotFoundException('PartnerMember', memberId);
     if (member.organizationId !== organizationId) throw new ForbiddenActionException();
 
-    await this.prisma.user.delete({ where: { id: member.userId } });
+    // Their students go with the account (cascade), and so do the photos.
+    const students = await this.prisma.partnerStudent.findMany({
+      where: { partnerId: member.userId, photoUrl: { not: null } },
+      select: { photoUrl: true },
+    });
+    const user = await this.prisma.user.delete({
+      where: { id: member.userId },
+    });
+    for (const url of [user.avatarUrl, ...students.map((s) => s.photoUrl)]) {
+      await this.avatars.discard(url);
+    }
   }
 
   async getPermissions(organizationId: string, memberId: string) {

@@ -15,6 +15,8 @@ model User {
   isEmailVerified Boolean      @default(true)
   /// Set by a trigger when the password changes; edu-crm ends older sessions.
   passwordChangedAt DateTime?
+  /// Optional profile photo: the public URL of the stored image.
+  avatarUrl     String?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   adminChats    Chat[]         @relation("AdminChats")
@@ -1634,6 +1636,8 @@ model PartnerStudent {
   crmSyncedAt          DateTime?
   /// The student's manager in edu-crm.
   crmAssigneeName      String?
+  /// Optional photo: the public URL of the stored image.
+  photoUrl             String?
 
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt

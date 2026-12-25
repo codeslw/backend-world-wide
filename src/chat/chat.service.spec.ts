@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ChatService } from './chat.service';
+import { PartnerOrganizationsService } from '../partner-organizations/partner-organizations.service';
 import { PrismaService } from '../db/prisma.service';
 import { FilesService } from '../files/files.service';
 import { ChatGateway } from './chat.gateway';
@@ -58,6 +59,7 @@ describe('ChatService', () => {
           provide: ChatGateway,
           useValue: mockChatGateway,
         },
+        { provide: PartnerOrganizationsService, useValue: {} },
       ],
     }).compile();
 

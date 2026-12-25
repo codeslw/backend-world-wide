@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
+import { AvatarsService } from '../avatars/avatars.service';
 
 describe('UsersController', () => {
   let controller: UsersController;
@@ -19,6 +20,7 @@ describe('UsersController', () => {
             remove: jest.fn(),
           },
         },
+        { provide: AvatarsService, useValue: {} },
       ],
     }).compile();
 

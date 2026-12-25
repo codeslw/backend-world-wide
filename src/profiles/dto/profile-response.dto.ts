@@ -12,6 +12,13 @@ export class ProfileResponseDto {
   @ApiProperty({ description: 'User ID associated with this profile' })
   userId: string;
 
+  @ApiPropertyOptional({
+    description: "The account's profile photo URL",
+    type: String,
+    nullable: true,
+  })
+  avatarUrl?: string | null;
+
   @ApiPropertyOptional({ description: 'First name of the user' })
   firstName?: string;
 

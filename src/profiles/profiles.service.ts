@@ -106,6 +106,7 @@ export class ProfilesService {
           educationHistory: true,
           languageCertificates: true,
           standardizedTests: true,
+          user: { select: { avatarUrl: true } },
         },
         undefined,
         paginationOptions,
@@ -149,6 +150,7 @@ export class ProfilesService {
         educationHistory: true,
         languageCertificates: true,
         standardizedTests: true,
+        user: { select: { avatarUrl: true } },
       });
       if (!profile) {
         throw new EntityNotFoundException('Profile', id);
@@ -182,6 +184,7 @@ export class ProfilesService {
         educationHistory: true,
         languageCertificates: true,
         standardizedTests: true,
+        user: { select: { avatarUrl: true } },
       });
       if (!profile) {
         throw new EntityNotFoundException('Profile', `for user ID: ${userId}`);
@@ -258,6 +261,7 @@ export class ProfilesService {
           educationHistory: true,
           languageCertificates: true,
           standardizedTests: true,
+          user: { select: { avatarUrl: true } },
         },
       });
     });
@@ -282,6 +286,7 @@ export class ProfilesService {
     return {
       id: profile.id,
       userId: profile.userId,
+      avatarUrl: (profile as any).user?.avatarUrl ?? null,
       firstName: profile.firstName,
       lastName: profile.lastName,
       middleName: profile.middleName || undefined,

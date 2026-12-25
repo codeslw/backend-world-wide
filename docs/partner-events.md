@@ -17,7 +17,8 @@ password hash is ever published.**
 ## `admin_account`
 
 One per `ADMIN` user, keyed by the user id:
-`id, email, firstName, lastName, phone, passwordChangedAt, createdAt, updatedAt`.
+`id, email, firstName, lastName, phone, passwordChangedAt, avatarUrl, createdAt,
+updatedAt`.
 
 The CRM creates the admin with these details. It signs them in by asking this service
 to check the password (below). `passwordChangedAt` (set by a trigger whenever the
@@ -31,7 +32,7 @@ being an admin, or is deleted, is a tombstone (`deleted: true`).
 ## `partner_account`
 
 One per `PARTNER` user: `id, email, phone, firstName, lastName, organizationId,
-partnerRole, permissions, updatedAt`. The CRM uses it to name a student's agency
+partnerRole, permissions, avatarUrl, updatedAt`. The CRM uses it to name a student's agency
 manager; **partners can't sign in to the CRM**.
 
 The internal "house" agency (organization `…c001`, owner `…c002`) holds the students
@@ -45,13 +46,25 @@ not rate limited. Only `ADMIN` users.
 
 | Endpoint | Body | Answer |
 |---|---|---|
-| `POST /crm/auth/verify` | `email, password` | `id, email, firstName, lastName, phone, passwordChangedAt`, or 401 |
+| `POST /crm/auth/verify` | `email, password` | `id, email, avatarUrl, firstName, lastName, phone, passwordChangedAt`, or 401 |
 | `POST /crm/auth/change-password` | `userId, currentPassword, newPassword` | `passwordChangedAt` |
 | `POST /crm/auth/forgot-password` | `email` | emails a 6-digit code (the same answer for unknown emails; needs SMTP) |
 | `POST /crm/auth/reset-password` | `email, code, newPassword` | `passwordChangedAt` |
 
 A password changed this way also signs the account out of the admin panel (refresh
 tokens are revoked).
+
+## Photos for edu-crm (`/api/v1/crm/avatars*`)
+
+Same service token. Images are JPEG, PNG or WebP up to 5 MB (multipart `file`),
+recognised by content and stored public-read.
+
+| Endpoint | Body | Answer |
+|---|---|---|
+| `PUT /crm/avatars/admins/:userId` | `file` | `avatarUrl`; the admin's photo, also here |
+| `DELETE /crm/avatars/admins/:userId` | | `avatarUrl: null` |
+| `POST /crm/avatars` | `file` | `avatarUrl`, under `avatars/crm/`, for CRM-only staff |
+| `DELETE /crm/avatars` | `url` | 204; only deletes under `avatars/crm/` |
 
 ## Creating partners
 
