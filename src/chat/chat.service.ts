@@ -392,6 +392,8 @@ export class ChatService {
         updatedAt: chat.updatedAt,
         messages: lastMessageDto ? [lastMessageDto] : [],
         unreadCount: unreadCountMap.get(chat.id) || 0,
+        // Which of the creator's applications the conversation is about.
+        applicationId: chat.applicationId,
         partnerApplicationId: shown ? chat.partnerApplicationId : null,
         partnerApplication: shown
           ? {

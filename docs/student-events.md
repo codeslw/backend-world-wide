@@ -128,3 +128,20 @@ everything the CRM needs; admins can't sign in to the new CRM until this version
 
 Adding fields is fine. Renaming or removing one needs a new `v2` subject published
 alongside v1 until both sides have moved.
+
+## Website chat
+
+The applicant's chats as the CRM shows them: the same `Chat` / `Message` rows the
+student, the partner and the admin panel read. Service token and
+`X-Act-As-User: <admin>`; `:kind` is `client` (`:id` = user id) or `partner`
+(`:id` = partner student id).
+
+| Request | Answer |
+|---|---|
+| `GET /crm/applicants/:kind/:id/chats` | `[{id, applicationId, openedBy, status, unread, lastMessageAt}]`, latest first. Marks nothing read. |
+| `GET /crm/applicants/:kind/:id/chats/:chatId/messages` | The last 200, oldest first; marks them read for admins. |
+| `POST /crm/applicants/:kind/:id/chats/messages` `{text, chatId?, applicationId?}` | `{chatId, message}`. Without `chatId`, the chat about the application (or a client's general one) is used, and started if there is none. |
+
+A client's chats are those their account opened. A partner student has no
+account: theirs are the agency's chats about their applications. A chat someone
+else attached to an application is neither.

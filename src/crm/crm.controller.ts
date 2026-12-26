@@ -14,6 +14,7 @@ import {
   Delete,
   Put,
   UploadedFile,
+  Request,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -25,6 +26,8 @@ import { CrmVisitorsService } from '../visitors/crm-visitors.service';
 import { CrmVisitorsDto } from '../visitors/dto';
 import { CrmApplicantsService } from './crm-applicants.service';
 import { CrmAuthService } from './crm-auth.service';
+import { CrmChatService } from './crm-chat.service';
+import { CrmSendChatMessageDto } from './dto/crm-chat.dto';
 import { CrmServiceGuard } from './crm-service.guard';
 import { AvatarsService, CRM_PHOTO_FOLDER } from '../avatars/avatars.service';
 import { PhotoUpload } from '../avatars/avatar-upload';
@@ -52,6 +55,7 @@ export class CrmController {
     private readonly applicants: CrmApplicantsService,
     private readonly visitors: CrmVisitorsService,
     private readonly avatars: AvatarsService,
+    private readonly chats: CrmChatService,
   ) {}
 
   // An admin's photo belongs to their account here, wherever it is changed.
@@ -145,5 +149,40 @@ export class CrmController {
     @Body() dto: UpdateCrmApplicantDto,
   ) {
     return this.applicants.update(kind, id, dto);
+  }
+
+  // The applicant's chats on the website, read and written by the CRM team.
+
+  @Get('applicants/:kind/:id/chats')
+  @UseGuards(ServiceActorGuard, JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  applicantChats(
+    @Param('kind', new ParseEnumPipe(ApplicantKind)) kind: ApplicantKind,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.chats.threads(kind, id);
+  }
+
+  @Get('applicants/:kind/:id/chats/:chatId/messages')
+  @UseGuards(ServiceActorGuard, JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  chatMessages(
+    @Param('kind', new ParseEnumPipe(ApplicantKind)) kind: ApplicantKind,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('chatId', ParseUUIDPipe) chatId: string,
+  ) {
+    return this.chats.messages(kind, id, chatId);
+  }
+
+  @Post('applicants/:kind/:id/chats/messages')
+  @UseGuards(ServiceActorGuard, JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  sendChatMessage(
+    @Param('kind', new ParseEnumPipe(ApplicantKind)) kind: ApplicantKind,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req,
+    @Body() dto: CrmSendChatMessageDto,
+  ) {
+    return this.chats.send(kind, id, req.user.userId, dto);
   }
 }
