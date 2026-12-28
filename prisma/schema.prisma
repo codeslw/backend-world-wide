@@ -2036,3 +2036,46 @@ model AssistantDay {
 
   @@map("assistant_days")
 }
+
+/// One question to the assistant, for the statistics and logs in the admin
+/// panel. The numbers stay; the text goes together with its conversation.
+model AssistantQuestion {
+  id               String   @id @default(uuid())
+  /// No relation: the row outlives the conversation.
+  conversationId   String
+  createdAt        DateTime @default(now())
+  /// Null once the visitor deleted the conversation, or after 30 days.
+  text             String?
+  /// Its place in the conversation, from 1.
+  turn             Int
+  /// Of the site: uz, ru or en.
+  language         String
+  /// Where it was asked, without the language.
+  page             String?
+  signedIn         Boolean  @default(false)
+  /// Outcome in src/assistant/types.ts.
+  outcome          String
+  /// Why it was not answered, for us.
+  detail           String?
+  model            String?
+  /// Requests to the model for this one answer.
+  rounds           Int      @default(0)
+  /// Every tool call, in order.
+  tools            String[] @default([])
+  toolErrors       Int      @default(0)
+  /// Shown in the answer: "university:<id>", "program:<id>", "scholarship:<id>".
+  cards            String[] @default([])
+  /// The answer had the button for a call from an adviser.
+  offeredCall      Boolean  @default(false)
+  firstWordMs      Int?
+  totalMs          Int
+  inputTokens      Int      @default(0)
+  cacheReadTokens  Int      @default(0)
+  cacheWriteTokens Int      @default(0)
+  outputTokens     Int      @default(0)
+  costUsd          Float    @default(0)
+
+  @@index([createdAt])
+  @@index([conversationId])
+  @@map("assistant_questions")
+}

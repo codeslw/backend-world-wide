@@ -66,6 +66,9 @@ export type ErrorCode =
   | 'refused'
   | 'conversation_full';
 
+/** How a question ended. `stopped`: the visitor stopped it or left the page. */
+export type Outcome = 'answered' | 'stopped' | ErrorCode;
+
 /** The events of one answer, in the order the browser receives them. */
 export type AssistantEvent =
   | { type: 'start'; conversationId: string }

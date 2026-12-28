@@ -11,11 +11,18 @@ import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../db/prisma.service';
 import type { Language } from '../matching/view';
+import { costOf, NO_TOKENS, Tokens, tokensOf } from './costs';
 import type { AskDto } from './dto';
 import { AssistantKnowledge, ToolError } from './knowledge.service';
-import { instructions, pageContext } from './prompt';
+import { answerLanguage, instructions, pageContext } from './prompt';
 import { TOOL_DEFINITIONS } from './tools';
-import type { AssistantEvent, Card, ErrorCode, TranscriptEntry } from './types';
+import type {
+  AssistantEvent,
+  Card,
+  ErrorCode,
+  Outcome,
+  TranscriptEntry,
+} from './types';
 
 type Message = Anthropic.Beta.BetaMessageParam;
 type Effort = Anthropic.Beta.BetaOutputConfig['effort'];
@@ -26,9 +33,10 @@ export const MOST_TURNS = 40;
 const MOST_ROUNDS = 8;
 /** An answer that takes longer than this is given up. */
 const LONGEST_ANSWER_MS = 150_000;
-const KEPT_DAYS = 30;
+export const KEPT_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
-const TASHKENT = 5 * 60 * 60 * 1000;
+export const TASHKENT = 5 * 60 * 60 * 1000;
+const USUAL_DAILY_LIMIT = 500;
 
 export const USUAL_MODEL = 'claude-haiku-5-5';
 
@@ -43,7 +51,11 @@ const fallbackOf = (model: string) =>
 
 /** Why an answer ended before it was finished. */
 class Stopped extends Error {
-  constructor(readonly code: ErrorCode) {
+  constructor(
+    readonly code: ErrorCode,
+    /** For the log in the admin panel. */
+    readonly detail?: string,
+  ) {
     super(code);
   }
 }
@@ -54,8 +66,30 @@ interface Question extends AskDto {
   userId?: string;
 }
 
+/** What is counted while a question is answered. */
+interface Tally extends Tokens {
+  model: string | null;
+  rounds: number;
+  tools: string[];
+  toolErrors: number;
+  costUsd: number;
+}
+
+/** Cards an answer really shows: it may point only to some of what was found. */
+const shownIn = (answer: string, found: Map<string, Card>): string[] => [
+  ...new Set(
+    [
+      ...answer.matchAll(
+        /\[\[\s*(university|program|scholarship)\s*:\s*([^\]\s]+)\s*\]\]/gi,
+      ),
+    ]
+      .map(([, kind, id]) => `${kind.toLowerCase()}:${id}`)
+      .filter((key) => found.has(key)),
+  ),
+];
+
 /** Today's date in Tashkent, as Prisma wants it for a date column. */
-const today = (now = new Date()) =>
+export const today = (now = new Date()) =>
   new Date(
     new Date(now.getTime() + TASHKENT).toISOString().slice(0, 10) +
       'T00:00:00Z',
@@ -91,6 +125,16 @@ export class AssistantService {
     return wish === 'true' || Boolean(this.config.get('ANTHROPIC_API_KEY'));
   }
 
+  get model(): string {
+    return this.config.get<string>('ASSISTANT_MODEL') || USUAL_MODEL;
+  }
+
+  get dailyLimit(): number {
+    return (
+      Number(this.config.get('ASSISTANT_DAILY_QUESTIONS')) || USUAL_DAILY_LIMIT
+    );
+  }
+
   async transcript(id: string): Promise<{ entries: TranscriptEntry[] }> {
     const row = await this.prisma.assistantConversation.findUnique({
       where: { id },
@@ -100,8 +144,13 @@ export class AssistantService {
     return { entries: row.transcript as unknown as TranscriptEntry[] };
   }
 
+  /** The visitor's words go everywhere; only numbers stay for the statistics. */
   async forget(id: string): Promise<void> {
     await this.prisma.assistantConversation.deleteMany({ where: { id } });
+    await this.prisma.assistantQuestion.updateMany({
+      where: { conversationId: id },
+      data: { text: null },
+    });
   }
 
   /**
@@ -147,6 +196,19 @@ export class AssistantService {
     const { id } = conversation;
     const history = conversation.messages as unknown as Message[];
     const cards = new Map<string, Card>();
+    const startedAt = new Date();
+    const since = () => Date.now() - startedAt.getTime();
+    const tally: Tally = {
+      ...NO_TOKENS,
+      model: null,
+      rounds: 0,
+      tools: [],
+      toolErrors: 0,
+      costUsd: 0,
+    };
+    let outcome: Outcome = 'answered';
+    let detail: string | undefined;
+    let firstWordMs: number | null = null;
     let said = '';
     let added: Message[] | null = null;
 
@@ -172,7 +234,10 @@ export class AssistantService {
         [...history, asked],
         question,
         (event) => {
-          if (event.type === 'text') said += event.text;
+          if (event.type === 'text') {
+            firstWordMs ??= since();
+            said += event.text;
+          }
           if (event.type === 'cards') {
             for (const card of event.cards) {
               const key = `${card.kind}:${card.id}`;
@@ -184,39 +249,74 @@ export class AssistantService {
           emit(event);
         },
         stop,
+        tally,
       );
     } catch (error) {
       if (left.aborted) {
+        outcome = 'stopped';
         if (asked && said.trim()) {
           added = [asked, { role: 'assistant', content: [text(said.trim())] }];
         }
       } else {
-        const code = this.codeOf(error);
-        emit({ type: 'error', code });
+        const why = this.reasonOf(error);
+        outcome = why.code;
+        detail = giveUp.signal.aborted
+          ? `Gave up after ${LONGEST_ANSWER_MS / 1000} seconds`
+          : why.detail;
+        emit({ type: 'error', code: why.code });
       }
     } finally {
       clearTimeout(timer);
     }
 
+    const totalMs = since();
+
+    let kept = false;
     try {
-      await this.keep(conversation, question, added, said, cards);
+      kept = await this.keep(conversation, question, added, said, cards);
       if (added && !left.aborted) emit({ type: 'done' });
     } catch (error) {
       this.logger.error(`Could not save conversation ${id}: ${error}`);
       if (added && !left.aborted) emit({ type: 'done' });
+    }
+
+    try {
+      await this.prisma.assistantQuestion.create({
+        data: {
+          ...tally,
+          conversationId: id,
+          createdAt: startedAt,
+          // The visitor may have deleted the conversation meanwhile.
+          text: kept ? question.message.trim() : null,
+          turn: conversation.turns + 1,
+          language: question.language,
+          page: question.page,
+          signedIn: Boolean(question.userId),
+          outcome,
+          detail: detail?.slice(0, 500),
+          cards: shownIn(said, cards),
+          offeredCall: /\[\[\s*consultation\s*\]\]/i.test(said),
+          firstWordMs,
+          totalMs,
+        },
+      });
+    } catch (error) {
+      this.logger.error(`Could not log a question: ${error}`);
     }
   }
 
   /** Asks the model, looks up what it wants to know, and asks again. */
   private async converse(
     messages: Message[],
-    { language, userId }: Question,
+    { message: asked, language, userId }: Question,
     emit: (event: AssistantEvent) => void,
     signal: AbortSignal,
+    tally: Tally,
   ): Promise<Message[]> {
     const start = messages.length - 1;
     const system = instructions(await this.knowledge.vocabulary());
-    const model = this.config.get('ASSISTANT_MODEL') || USUAL_MODEL;
+    const { model } = this;
+    tally.model = model;
     const { betas, ...fallback } = fallbackOf(model);
     let spoken = false;
 
@@ -253,6 +353,7 @@ export class AssistantService {
         },
         { signal },
       );
+      tally.rounds = round;
       let first = true;
       stream.on('text', (delta) => {
         // Words before and after a look into the catalog are two paragraphs.
@@ -261,9 +362,18 @@ export class AssistantService {
         spoken = true;
       });
       const message = await stream.finalMessage();
-      await this.countTokens(message.usage);
+      const used = tokensOf(message.usage);
+      for (const key of Object.keys(used) as (keyof Tokens)[]) {
+        tally[key] += used[key];
+      }
+      // A refused request may have been answered by another model.
+      tally.model = message.model ?? model;
+      tally.costUsd += costOf(tally.model, used) ?? 0;
+      await this.countTokens(used);
 
-      if (message.stop_reason === 'refusal') throw new Stopped('refused');
+      if (message.stop_reason === 'refusal') {
+        throw new Stopped('refused', 'The model refused to answer');
+      }
       const calls = message.content.filter(
         (block): block is Anthropic.Beta.BetaToolUseBlock =>
           block.type === 'tool_use',
@@ -272,7 +382,12 @@ export class AssistantService {
 
       if (message.stop_reason !== 'tool_use' || !calls.length) {
         // A call that was cut off is never run, and never kept without a result.
-        if (calls.length || !spoken) throw new Stopped('unavailable');
+        if (calls.length || !spoken) {
+          throw new Stopped(
+            'unavailable',
+            `No complete answer (${message.stop_reason})`,
+          );
+        }
         return messages.slice(start);
       }
 
@@ -282,9 +397,20 @@ export class AssistantService {
       const results = await Promise.all(
         calls.map((call) => this.lookUp(call, { language, userId }, emit)),
       );
-      messages.push({ role: 'user', content: results });
+      tally.tools.push(...calls.map((call) => call.name));
+      tally.toolErrors += results.filter((result) => result.is_error).length;
+      messages.push({
+        role: 'user',
+        content: [
+          ...results,
+          // After pages of English it forgets which language it was asked in.
+          text(
+            `Write the whole answer in ${answerLanguage(asked, language)}. Translate the facts above; keep names of universities and programs.`,
+          ),
+        ],
+      });
     }
-    throw new Stopped('unavailable');
+    throw new Stopped('unavailable', 'Too many rounds of looking things up');
   }
 
   private async lookUp(
@@ -318,10 +444,7 @@ export class AssistantService {
     return pageContext({
       today: today().toISOString().slice(0, 10),
       site_language: question.language,
-      // Left to itself the model answers Uzbek Cyrillic in Latin now and then.
-      visitor_writes_in: /[ўқғҳ]/i.test(question.message)
-        ? 'Uzbek, Cyrillic alphabet: answer in the same alphabet'
-        : undefined,
+      answer_in: answerLanguage(question.message, question.language),
       page: question.page,
       signed_in: Boolean(question.userId),
       quick_form:
@@ -337,15 +460,15 @@ export class AssistantService {
     added: Message[] | null,
     said: string,
     cards: Map<string, Card>,
-  ) {
+  ): Promise<boolean> {
     const { id } = conversation;
     if (!added) {
       // Free again, so that the visitor can repeat the question.
-      await this.prisma.assistantConversation.updateMany({
+      const { count } = await this.prisma.assistantConversation.updateMany({
         where: { id },
         data: { busyUntil: null },
       });
-      return;
+      return count > 0;
     }
     const answer = said.trim();
     const transcript: TranscriptEntry[] = [
@@ -354,7 +477,7 @@ export class AssistantService {
       { role: 'assistant', text: answer, cards: [...cards.values()] },
     ];
     // updateMany: the visitor may have deleted the conversation meanwhile.
-    await this.prisma.assistantConversation.updateMany({
+    const { count } = await this.prisma.assistantConversation.updateMany({
       where: { id },
       data: {
         messages: [
@@ -366,6 +489,7 @@ export class AssistantService {
         busyUntil: null,
       },
     });
+    return count > 0;
   }
 
   /** A limit for the whole site, so that nobody can run up a bill. */
@@ -376,22 +500,16 @@ export class AssistantService {
       create: { day, questions: 1 },
       update: { questions: { increment: 1 } },
     });
-    const limit = Number(this.config.get('ASSISTANT_DAILY_QUESTIONS')) || 500;
+    const limit = this.dailyLimit;
     if (questions > limit) {
       if (questions === limit + 1) {
         this.logger.warn(`The daily limit of ${limit} questions is reached`);
       }
-      throw new Stopped('too_many');
+      throw new Stopped('too_many', `The daily limit of ${limit} is reached`);
     }
   }
 
-  private async countTokens(usage: Anthropic.Beta.BetaUsage) {
-    const used = {
-      inputTokens: usage.input_tokens,
-      cacheReadTokens: usage.cache_read_input_tokens ?? 0,
-      cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
-      outputTokens: usage.output_tokens,
-    };
+  private async countTokens(used: Tokens) {
     const day = today();
     try {
       await this.prisma.assistantDay.upsert({
@@ -409,20 +527,26 @@ export class AssistantService {
     }
   }
 
-  private codeOf(error: unknown): ErrorCode {
-    if (error instanceof Stopped) return error.code;
+  /** What the visitor is told, and the detail for our log. */
+  private reasonOf(error: unknown): { code: ErrorCode; detail?: string } {
+    if (error instanceof Stopped) {
+      return { code: error.code, detail: error.detail };
+    }
     if (error instanceof Anthropic.RateLimitError) {
       this.logger.warn('The Claude API is limiting our requests');
-      return 'too_many';
+      return { code: 'too_many', detail: 'Claude API 429: too many requests' };
     }
     if (error instanceof Anthropic.AuthenticationError) {
       this.logger.error('The Claude API refuses our key: ANTHROPIC_API_KEY');
-    } else if (error instanceof Anthropic.APIError) {
-      this.logger.error(`Claude API ${error.status}: ${error.message}`);
-    } else {
-      this.logger.error(`The assistant failed: ${error}`);
+      return { code: 'unavailable', detail: 'Claude API 401: key refused' };
     }
-    return 'unavailable';
+    if (error instanceof Anthropic.APIError) {
+      const detail = `Claude API ${error.status ?? 'connection'}: ${error.message}`;
+      this.logger.error(detail);
+      return { code: 'unavailable', detail };
+    }
+    this.logger.error(`The assistant failed: ${error}`);
+    return { code: 'unavailable', detail: String(error) };
   }
 
   private anthropic(): Anthropic {
@@ -433,9 +557,14 @@ export class AssistantService {
 
   @Cron('45 22 * * *') // 03:45 in Tashkent
   async cleanUp(now = new Date()) {
+    const before = new Date(now.getTime() - KEPT_DAYS * DAY);
     try {
       const { count } = await this.prisma.assistantConversation.deleteMany({
-        where: { updatedAt: { lt: new Date(now.getTime() - KEPT_DAYS * DAY) } },
+        where: { updatedAt: { lt: before } },
+      });
+      await this.prisma.assistantQuestion.updateMany({
+        where: { createdAt: { lt: before }, text: { not: null } },
+        data: { text: null },
       });
       if (count) this.logger.log(`Deleted ${count} old conversations`);
     } catch (error) {

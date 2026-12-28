@@ -1,4 +1,6 @@
 import { AssistantService, MOST_TURNS } from './assistant.service';
+import { answerLanguage } from './prompt';
+import { costOf } from './costs';
 import { ToolError } from './knowledge.service';
 import type { AssistantEvent, Card } from './types';
 
@@ -38,6 +40,7 @@ function setUp(
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     assistantDay: { upsert: jest.fn().mockResolvedValue({ questions }) },
+    assistantQuestion: { create: jest.fn(), updateMany: jest.fn() },
   };
   const knowledge = {
     vocabulary: async () => ({ countries: ['Turkey'], fields: ['law'] }),
@@ -82,7 +85,9 @@ function setUp(
     );
   const saved = () =>
     prisma.assistantConversation.updateMany.mock.calls.at(-1)[0].data;
-  return { service, prisma, knowledge, requests, events, ask, saved };
+  const logged = () =>
+    prisma.assistantQuestion.create.mock.calls.at(-1)[0].data;
+  return { service, prisma, knowledge, requests, events, ask, saved, logged };
 }
 
 describe('the assistant', () => {
@@ -118,7 +123,13 @@ describe('the assistant', () => {
     const [question, thought, results] = t.requests[1].messages;
     expect(question.content[1].text).toBe('What do you suggest?');
     expect(thought.content[0].signature).toBe('s');
-    expect(results.content.map((r: any) => r.tool_use_id)).toEqual(['1', '2']);
+    expect(results.content.map((r: any) => r.tool_use_id)).toEqual([
+      '1',
+      '2',
+      undefined,
+    ]);
+    // The results are in English, so the language is said once more.
+    expect(results.content[2].text).toMatch(/whole answer in English/);
 
     const { messages, transcript } = t.saved();
     expect(messages).toHaveLength(4);
@@ -237,7 +248,24 @@ describe('the assistant', () => {
       JSON.stringify(messages),
     );
     expect(uzbek).toContain('Cyrillic alphabet');
-    expect(russian).not.toContain('Cyrillic alphabet');
+    expect(russian).toContain('Russian');
+  });
+
+  it.each([
+    [
+      'Vistula universiteti haqida qisqacha aytib bering',
+      'uz',
+      /^Uzbek, Latin/,
+    ],
+    ['Vistula universiteti haqida aytib bering', 'ru', /^Uzbek, Latin/],
+    ['Vistula University', 'uz', /^Uzbek, Latin/],
+    ['Tell me about Vistula University', 'uz', /^English/],
+    ['Tell me about Vistula University', 'en', /^English$/],
+    ['Польша ҳақида', 'ru', /^Uzbek, Cyrillic/],
+    ['Расскажите про Польшу', 'uz', /Russian/],
+    ['IELTS', 'ru', /^Russian/],
+  ] as const)('answers %p on the %s site in the right language', (...row) => {
+    expect(answerLanguage(row[0], row[1])).toMatch(row[2]);
   });
 
   it('runs on Haiku, without the fallback Haiku does not have', async () => {
@@ -263,5 +291,115 @@ describe('the assistant', () => {
     expect(on({ ANTHROPIC_API_KEY: 'k', ASSISTANT_ENABLED: 'false' })).toBe(
       false,
     );
+  });
+});
+
+describe('the log of questions', () => {
+  it('counts what an answer took and showed', async () => {
+    const t = setUp(
+      [
+        reply(
+          [call('1', 'search_universities'), call('2', 'get_country')],
+          'tool_use',
+        ),
+        reply([
+          say('Here:\n[[university:u1]]\n[[university:made-up]]'),
+          say('[[consultation]]'),
+        ]),
+      ],
+      {
+        use: jest
+          .fn()
+          .mockResolvedValueOnce({ result: {}, cards: [card] })
+          .mockRejectedValueOnce(new ToolError('No such country')),
+      },
+    );
+    await t.ask({ turns: 2 });
+    expect(t.logged()).toMatchObject({
+      conversationId: 'c',
+      text: 'What do you suggest?',
+      turn: 3,
+      language: 'en',
+      signedIn: false,
+      outcome: 'answered',
+      model: 'claude-haiku-5-5',
+      rounds: 2,
+      tools: ['search_universities', 'get_country'],
+      toolErrors: 1,
+      // Only what the visitor saw, and nothing that was made up.
+      cards: ['university:u1'],
+      offeredCall: true,
+      inputTokens: 20,
+      cacheReadTokens: 200,
+      outputTokens: 10,
+    });
+    // 20 × 0.1 + 200 × 0.01 + 10 × 0.5 dollars for a million
+    expect(t.logged().costUsd).toBeCloseTo(9e-6, 10);
+    expect(t.logged().firstWordMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it.each([
+    [reply([say('I')], 'refusal'), 'refused', /refused/],
+    [new Error('network'), 'unavailable', /network/],
+    [reply([], 'max_tokens'), 'unavailable', /max_tokens/],
+  ])('says why there was no answer', async (answer, outcome, detail) => {
+    const t = setUp([answer]);
+    await t.ask();
+    expect(t.logged()).toMatchObject({
+      outcome,
+      detail: expect.stringMatching(detail),
+      text: 'What do you suggest?',
+    });
+  });
+
+  it('knows the daily limit and an answer the visitor stopped', async () => {
+    const full = setUp([], { questions: 501 });
+    await full.ask();
+    expect(full.logged()).toMatchObject({ outcome: 'too_many', rounds: 0 });
+
+    const left = new AbortController();
+    left.abort();
+    const t = setUp([new Error('aborted')]);
+    await t.ask({}, left.signal);
+    expect(t.logged().outcome).toBe('stopped');
+  });
+
+  it('keeps no words of a conversation that is gone', async () => {
+    const t = setUp([reply([say('ok')])]);
+    t.prisma.assistantConversation.updateMany.mockResolvedValue({ count: 0 });
+    await t.ask();
+    expect(t.logged()).toMatchObject({ outcome: 'answered', text: null });
+
+    (t.prisma.assistantConversation as any).deleteMany = jest.fn();
+    await t.service.forget('c');
+    expect(t.prisma.assistantQuestion.updateMany).toHaveBeenCalledWith({
+      where: { conversationId: 'c' },
+      data: { text: null },
+    });
+  });
+
+  it('answers also when the log cannot be written', async () => {
+    const t = setUp([reply([say('ok')])]);
+    t.prisma.assistantQuestion.create.mockRejectedValue(new Error('full'));
+    await t.ask();
+    expect(t.events.at(-1)).toEqual({ type: 'done' });
+  });
+});
+
+describe('the cost of a request', () => {
+  const tokens = {
+    inputTokens: 1000,
+    cacheReadTokens: 10_000,
+    cacheWriteTokens: 2000,
+    outputTokens: 400,
+  };
+  it('follows the price list of the model', () => {
+    expect(costOf('claude-haiku-5-5', tokens)).toBeCloseTo(0.00065, 8);
+    expect(costOf('claude-opus-5-6', tokens)).toBeCloseTo(0.024, 8);
+    expect(costOf('another-model', tokens)).toBeNull();
+  });
+  it('is five times as high for a long prompt on Haiku', () => {
+    const long = { ...tokens, cacheReadTokens: 100_000 };
+    expect(costOf('claude-haiku-5-5', long)).toBeCloseTo(0.00775, 8);
   });
 });

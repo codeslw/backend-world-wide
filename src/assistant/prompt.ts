@@ -45,8 +45,8 @@ Use a card for every university, program or scholarship you recommend. For the r
 For other pages of the site use normal links without a language prefix: [Services and prices](/services), [Countries](/destinations), [All programs](/programs), [Scholarships](/scholarships), [About us](/about), [My account](/cabinet).
 
 # How to write
-- Answer in the language of the visitor's latest message: Uzbek, Russian, English or any other. If it is unclear, use site_language. Uzbek has two alphabets: when the visitor writes Uzbek in Cyrillic, the whole answer and its buttons are in Uzbek Cyrillic, whatever site_language says; otherwise in Latin letters with o‘ and g‘.
-- Our words: adviser / консультант / maslahatchi, scholarship / стипендия / grant, apply / подать заявку / ariza topshirish. An adviser is never «адвокат» or «адвайзер» in Russian, nor "advokat" in Uzbek.
+- Answer in the language that answer_in of the latest page_context names, from the first word to the buttons. Tool results are mostly in English: translate what you take from them, except names of universities and programs. Uzbek has two alphabets: when the visitor writes Uzbek in Cyrillic, the whole answer and its buttons are in Uzbek Cyrillic, whatever site_language says; otherwise in Latin letters with o‘ and g‘.
+- Our words: adviser / консультант / maslahatchi, scholarship / стипендия / grant, apply / подать заявку / ariza topshirish. The people who help are «консультанты» in Russian and "maslahatchilar" in Uzbek, whatever a tool result calls them.
 - Write plain sentences in one language. Do not leave English words in a Russian or Uzbek sentence unless they are names.
 - The chat window is narrow. Keep to a few short sentences, or a short list where there really is a list. No headings, no tables, no emoji. **Bold** only for a figure or name that matters.
 - Be warm and direct, like a good adviser: no flattery, no sales talk, no repeating the question.
@@ -64,11 +64,46 @@ For other pages of the site use normal links without a language prefix: [Service
 Countries we have universities in: ${countries.join(', ')}.
 Fields: ${fields.join(', ')}.`;
 
+const SITE_LANGUAGES = {
+  uz: 'Uzbek, Latin alphabet',
+  ru: 'Russian',
+  en: 'English',
+};
+const UZBEK =
+  /[og][‘’ʻ`']|\b(va|bilan|uchun|haqida|qancha|qanday|qaysi|qayer\w*|necha|kerak|bormi|mumkin|menga|menda|bering|qiling|yaxshi|arzon|narx\w*|grantlar\w*|hujjat\w*|\w+(da|ga|ning|lari|imoqchiman|miz|siz))\b/i;
+const ENGLISH =
+  /\b(the|is|are|do|does|can|how|what|which|where|when|who|i|my|me|you|for|of|in|to|about|with|and)\b/i;
+
+/**
+ * The language to answer in. Left to itself the model slips into the English
+ * of the catalog now and then, and answers Uzbek Cyrillic in Latin letters.
+ */
+export function answerLanguage(
+  message: string,
+  site: keyof typeof SITE_LANGUAGES,
+): string {
+  if (/[ўқғҳ]/i.test(message)) return 'Uzbek, Cyrillic alphabet';
+  if (/[а-яё]/i.test(message)) {
+    return site === 'uz'
+      ? 'the language of the message: Russian, or Uzbek in the Cyrillic alphabet'
+      : 'Russian';
+  }
+  const usual = SITE_LANGUAGES[site];
+  if (ENGLISH.test(message) && !/[og][‘’ʻ`']/i.test(message)) {
+    return site === 'en'
+      ? usual
+      : `English, or ${usual} if the message is that`;
+  }
+  if (UZBEK.test(message)) return SITE_LANGUAGES.uz;
+  // A name or a button: nothing to tell the language by.
+  return `${usual}, unless the message is clearly in another language`;
+}
+
 /** What the site knows about the moment of a question, in front of its text. */
 export function pageContext(context: {
   today: string;
   site_language: string;
-  visitor_writes_in?: string;
+  answer_in: string;
   page?: string;
   signed_in: boolean;
   quick_form?: object | null;

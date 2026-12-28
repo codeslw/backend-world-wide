@@ -50,6 +50,10 @@ database. A mark with an id that no tool returned shows nothing.
   the events of `AssistantEvent` in [types.ts](../src/assistant/types.ts). Before the
   stream: 404 unknown conversation, 409 still answering, 429 too fast, 503 switched off.
 - `GET`, `DELETE /assistant/conversations/:id`
+- For administrators, behind the page "AI assistant" of the admin panel
+  ([report.controller.ts](../src/assistant/report.controller.ts)):
+  `GET /assistant/admin/status`, `/statistics?from&to`, `/conversations`,
+  `/conversations/:id`, `/questions`. Days are days in Tashkent.
 
 ## Costs and limits
 
@@ -67,5 +71,13 @@ FROM assistant_days ORDER BY day DESC LIMIT 30;
 
 `assistant_conversations`: `messages` is what Claude needs to go on, `transcript` what the
 visitor saw. No name, account or address is stored with it. "New chat" and signing out
-delete it at once, and every night the ones untouched for 30 days go. The text of a
+delete it at once, and every night the ones untouched for 30 days go.
+
+`assistant_questions`: one row for every question, for the statistics and logs in the
+admin panel: result, time, tokens, cost, tools, cards, language, page, and whether the
+visitor was signed in (not who). Its text is erased together with the conversation and
+after 30 days; the numbers stay. The cost is worked out when the question is asked, from
+the prices in [costs.ts](../src/assistant/costs.ts): a new model needs a line there, or
+it counts as free. An answer the visitor stops halfway is counted without the request
+that was cut off. The text of a
 conversation is processed by Anthropic, under its data retention terms (Opus 5.6 requires 30 days).
