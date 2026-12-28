@@ -10,6 +10,6 @@ import { MatchingService } from './matching.service';
   imports: [UniversitiesModule, UniversityProgramsModule],
   controllers: [MatchingController],
   providers: [MatchingCatalog, MatchingService],
-  exports: [MatchingService],
+  exports: [MatchingCatalog, MatchingService],
 })
 export class MatchingModule {}

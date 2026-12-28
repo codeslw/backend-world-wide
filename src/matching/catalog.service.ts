@@ -187,6 +187,7 @@ export class MatchingCatalog {
         years: row.duration,
         // "Еnglish" is stored with a Cyrillic first letter.
         otherLanguage: language && !/nglish/i.test(language) ? language : null,
+        english: !!language && /nglish/i.test(language),
         rolling: row.hasRollingIntakes,
         starts: row.intakes
           .map(({ intake }) => ({
@@ -277,7 +278,8 @@ export class MatchingCatalog {
     };
   }
 
-  private async rates(): Promise<Record<string, number>> {
+  /** Units of each currency for one US dollar. */
+  async rates(): Promise<Record<string, number>> {
     const snapshot = await this.prisma.exchangeRateSnapshot.findFirst({
       orderBy: { fetchedAt: 'desc' },
       select: { rates: true },

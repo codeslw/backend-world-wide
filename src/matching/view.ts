@@ -93,7 +93,7 @@ export function programView({
   };
 }
 
-function programFacts(program: ProgramFacts) {
+export function programFacts(program: ProgramFacts) {
   const [start] = [...program.starts].sort(
     (a, b) =>
       Number(a.state === 'unclear') - Number(b.state === 'unclear') ||

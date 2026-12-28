@@ -2002,3 +2002,37 @@ model CatalogOutbox {
   @@index([publishedAt, id])
   @@map("catalog_outbox")
 }
+
+/// A conversation with the website's AI assistant (src/assistant). It belongs to
+/// the browser that holds its id; nothing here says who that is. Deleted 30 days
+/// after the last message.
+model AssistantConversation {
+  id         String    @id @default(uuid())
+  /// The conversation as the model reads it, tool calls included. Only ever
+  /// appended to: the API refuses a history that was changed afterwards.
+  messages   Json      @default("[]")
+  /// The same as the visitor saw it: TranscriptEntry in src/assistant/types.ts.
+  transcript Json      @default("[]")
+  /// Questions asked so far.
+  turns      Int       @default(0)
+  /// An answer is being written; no second one may start before this time.
+  busyUntil  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([updatedAt])
+  @@map("assistant_conversations")
+}
+
+/// What the assistant did each day, in Tashkent time: the daily limit counts on
+/// it, and it shows what the assistant costs.
+model AssistantDay {
+  day              DateTime @id @db.Date
+  questions        Int      @default(0)
+  inputTokens      Int      @default(0)
+  cacheReadTokens  Int      @default(0)
+  cacheWriteTokens Int      @default(0)
+  outputTokens     Int      @default(0)
+
+  @@map("assistant_days")
+}

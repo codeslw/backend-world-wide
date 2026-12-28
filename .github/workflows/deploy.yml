@@ -103,6 +103,11 @@ jobs:
             NATS_URL=${{ secrets.NATS_URL }}
             CRM_SERVICE_TOKEN=${{ secrets.CRM_SERVICE_TOKEN }}
             WEBSITE_READ_TOKEN=${{ secrets.WEBSITE_READ_TOKEN }}
+            ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }}
+            ASSISTANT_ENABLED=${{ vars.ASSISTANT_ENABLED }}
+            ASSISTANT_MODEL=${{ vars.ASSISTANT_MODEL }}
+            ASSISTANT_EFFORT=${{ vars.ASSISTANT_EFFORT }}
+            ASSISTANT_DAILY_QUESTIONS=${{ vars.ASSISTANT_DAILY_QUESTIONS }}
             COMPOSE_FILE=docker-compose.yml:docker-compose.crm.yml
             EOF
             echo ".env file created"

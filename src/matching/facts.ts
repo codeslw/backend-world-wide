@@ -32,6 +32,8 @@ export interface ProgramFacts {
   years: number | null;
   /** Taught in a language other than English. */
   otherLanguage: string | null;
+  /** The catalog says English; false also when it names no language. */
+  english?: boolean;
   starts: { term: Term; month: number; state: 'open' | 'unclear' }[];
   rolling: boolean;
   requirement: Requirement;

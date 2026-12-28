@@ -117,7 +117,7 @@ export interface PreferenceAnswers {
 }
 
 export const MAX_FIELDS = 5;
-export const MAX_COUNTRIES = 10;
+export const MAX_COUNTRIES = 40;
 
 type Raw = Record<string, unknown>;
 const isRecord = (value: unknown): value is Raw =>

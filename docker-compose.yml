@@ -44,6 +44,12 @@ services:
       - CRM_SERVICE_TOKEN=${CRM_SERVICE_TOKEN:-}
       # The website's server reads without the rate limit; unset = it is limited.
       - WEBSITE_READ_TOKEN=${WEBSITE_READ_TOKEN:-}
+      # The website's AI assistant. Without a key the site doesn't show it.
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - ASSISTANT_ENABLED=${ASSISTANT_ENABLED:-}
+      - ASSISTANT_MODEL=${ASSISTANT_MODEL:-}
+      - ASSISTANT_EFFORT=${ASSISTANT_EFFORT:-}
+      - ASSISTANT_DAILY_QUESTIONS=${ASSISTANT_DAILY_QUESTIONS:-}
     networks:
       - app-network
     depends_on:
