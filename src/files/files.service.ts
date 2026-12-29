@@ -252,17 +252,20 @@ export class FilesService {
     }
   }
 
-  /** Whether a document or a profile points at the stored file. */
+  /** Whether a document, a requirement or a profile points at the stored file. */
   private async isReferenced(url: string): Promise<boolean> {
     const key = this.toStorageKey(url);
-    const [onApplications, onStudents, file] = await Promise.all([
+    const [onApplications, onStudents, onRequirements, file] = await Promise.all([
       this.prisma.applicationDocument.count({
         where: { fileUrl: { in: [key, url] } },
       }),
       this.prisma.studentDocument.count({ where: { url: { in: [key, url] } } }),
+      this.prisma.applicationRequirementFile.count({
+        where: { fileUrl: { in: [key, url] } },
+      }),
       this.prisma.file.findFirst({ where: { url: key }, select: { id: true } }),
     ]);
-    if (onApplications > 0 || onStudents > 0) return true;
+    if (onApplications > 0 || onStudents > 0 || onRequirements > 0) return true;
     if (!file) return false;
     const onProfiles = await this.prisma.profile.count({
       where: {

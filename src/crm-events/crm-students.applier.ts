@@ -26,6 +26,11 @@ const STUB_NAME = '—';
  */
 export const CRM_ORGANIZATION_ID = '00000000-0000-4000-8000-00000000c001';
 
+/** Requirements the applicant sent files for, in a `_count`. */
+const SENT_FILES = {
+  requirements: { where: { files: { some: {} } } },
+} as const;
+
 const STATUSES = new Set<string>(Object.values(PartnerApplicationStatus));
 const SEASONS = new Set<string>(Object.values(IntakeSeason));
 const MINI_STATUSES = new Set<string>(Object.values(MiniApplicationStatus));
@@ -414,7 +419,7 @@ export class CrmStudentsApplier {
       where: { id },
       select: {
         status: true,
-        _count: { select: { applicationDocuments: true } },
+        _count: { select: { applicationDocuments: true, ...SENT_FILES } },
         partner: {
           select: { partnerOrganization: { select: { id: true } } },
         },
@@ -422,7 +427,8 @@ export class CrmStudentsApplier {
       },
     });
     if (partner) {
-      const keep = partner._count.applicationDocuments > 0;
+      const keep =
+        partner._count.applicationDocuments + partner._count.requirements > 0;
       if (keep && OVER.has(partner.status)) return false;
       if (keep) {
         await tx.partnerApplication.update({
@@ -455,10 +461,10 @@ export class CrmStudentsApplier {
 
     const client = await tx.application.findUnique({
       where: { id },
-      select: { status: true, _count: { select: { documents: true } } },
+      select: { status: true, _count: { select: { documents: true, ...SENT_FILES } } },
     });
     if (!client) return false; // never here, or already gone
-    if (client._count.documents === 0) {
+    if (client._count.documents + client._count.requirements === 0) {
       await tx.application.delete({ where: { id } });
       return true;
     }

@@ -74,7 +74,7 @@ export class ApplicationDocumentsService {
    * org's visible partner ids). Clients must own the user application.
    * Returns the resolved owning ref so callers can persist the correct FK.
    */
-  private async assertAccess(
+  async assertAccess(
     requester: Requester,
     ref: ApplicationRef,
   ): Promise<void> {
@@ -159,7 +159,7 @@ export class ApplicationDocumentsService {
     }
   }
 
-  private refFromDto(dto: {
+  refFromDto(dto: {
     partnerApplicationId?: string;
     applicationId?: string;
   }): ApplicationRef {

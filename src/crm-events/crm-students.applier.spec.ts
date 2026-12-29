@@ -196,7 +196,7 @@ describe('both systems changed the same application', () => {
 describe('applications deleted in the CRM', () => {
   const tombstone = (prisma: any) =>
     new CrmStudentsApplier(prisma).apply({ schema: 'crm.student.v1', entity: 'application', id: 'a1', deleted: true, data: null });
-  const partnerRow = (status: string, files: number) => ({ status, _count: { applicationDocuments: files }, partner: null, partnerStudent: null });
+  const partnerRow = (status: string, files: number, requirements = 0) => ({ status, _count: { applicationDocuments: files, requirements }, partner: null, partnerStudent: null });
 
   it('deletes one without files and records it', async () => {
     const { prisma, writes } = fakePrisma({ application: partnerRow('SUBMITTED', 0) });
@@ -213,6 +213,13 @@ describe('applications deleted in the CRM', () => {
     expect(writes['application.update'][0].data.status).toBe('WITHDRAWN');
   });
 
+  it('counts files sent for a requirement as files too', async () => {
+    const { prisma, writes } = fakePrisma({ application: partnerRow('SUBMITTED', 0, 1) });
+    await expect(tombstone(prisma)).resolves.toBe(true);
+    expect(writes['application.delete']).toBeUndefined();
+    expect(writes['application.update'][0].data.status).toBe('WITHDRAWN');
+  });
+
   it('leaves a finished one with files alone, so a repeat changes nothing', async () => {
     const { prisma, writes } = fakePrisma({ application: partnerRow('WITHDRAWN', 2) });
     await expect(tombstone(prisma)).resolves.toBe(false);
@@ -221,7 +228,7 @@ describe('applications deleted in the CRM', () => {
   });
 
   it('handles a client application, and one that is already gone', async () => {
-    const own = fakePrisma({ clientApplication: { status: 'DRAFT', _count: { documents: 0 } } });
+    const own = fakePrisma({ clientApplication: { status: 'DRAFT', _count: { documents: 0, requirements: 0 } } });
     await expect(tombstone(own.prisma)).resolves.toBe(true);
     expect(own.writes['client.delete']).toEqual([{ where: { id: 'a1' } }]);
     await expect(tombstone(fakePrisma().prisma)).resolves.toBe(false);

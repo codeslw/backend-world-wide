@@ -58,6 +58,7 @@ import { CrmModule } from './crm/crm.module';
 import { MatchingModule } from './matching/matching.module';
 import { VisitorsModule } from './visitors/visitors.module';
 import { AssistantModule } from './assistant/assistant.module';
+import { ApplicationRequirementsModule } from './application-requirements/application-requirements.module';
 
 @Module({
   imports: [
@@ -98,6 +99,7 @@ import { AssistantModule } from './assistant/assistant.module';
     StudentDocumentsModule,
     ApplicationProcessModule,
     ApplicationDocumentsModule,
+    ApplicationRequirementsModule,
     StudyLanguagesModule,
     ReviewsModule,
     PartnerOrganizationsModule,

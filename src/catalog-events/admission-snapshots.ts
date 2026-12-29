@@ -203,6 +203,7 @@ export async function loadPartnerApplication(
     prerequisites: a.prerequisites,
     backupPrograms: backupPrograms(a.backupPrograms),
     ...(await documents(db, { type: 'partner', id })),
+    requirements: await requirements(db, { type: 'partner', id }),
     origin: a.origin,
     createdAt: a.createdAt,
     updatedAt: a.updatedAt,
@@ -245,6 +246,7 @@ export async function loadClientApplication(
     prerequisites: null,
     backupPrograms: [],
     ...(await documents(db, { type: 'user', id })),
+    requirements: await requirements(db, { type: 'user', id }),
     origin: a.origin,
     createdAt: a.createdAt,
     updatedAt: a.updatedAt,
@@ -318,6 +320,26 @@ async function documents(db: Db, ref: ApplicationRef) {
         name: label,
         expiresAt: doc.expiresAt,
       })),
+  };
+}
+
+/** What the team asked of the applicant: how much waits for whom. */
+async function requirements(db: Db, ref: ApplicationRef) {
+  const rows = await db.applicationRequirement.findMany({
+    where:
+      ref.type === 'partner'
+        ? { partnerApplicationId: ref.id }
+        : { applicationId: ref.id },
+    select: { status: true, submittedAt: true },
+  });
+  const count = (...statuses: string[]) =>
+    rows.filter((r) => statuses.includes(r.status)).length;
+  const times = rows.flatMap((r) => r.submittedAt?.getTime() ?? []);
+  return {
+    open: count('OPEN', 'RETURNED'),
+    submitted: count('SUBMITTED'),
+    approved: count('APPROVED'),
+    lastSubmittedAt: times.length ? new Date(Math.max(...times)) : null,
   };
 }
 

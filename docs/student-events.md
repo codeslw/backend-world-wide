@@ -37,6 +37,7 @@ document counts and expiry dates stay current.
   rejectionReason, submittedAt, reviewedAt, statusChangedAt, detailsChangedAt,
   visaStatus, notes, adminNotes, englishProficiency, gpa, prerequisites,
   backupPrograms, documents {required, uploaded, approved, rejected},
+  requirements {open, submitted, approved, lastSubmittedAt},
   documentExpiries, origin, createdAt, updatedAt`.
 - **Mini applications**: `id, firstName, lastName, phone, source, service, country,
   notes, universityId, visitorId, status (NEW|CONTACTED|CLOSED), statusChangedAt,
@@ -103,8 +104,17 @@ edu-crm calls these endpoints with `X-Service-Token: <CRM_SERVICE_TOKEN>` and ei
 `X-Act-As-User: <admin id>` (the signed-in admin, or the configured one for CRM staff)
 or `X-Act-As-Student: partner:<id> | client:<user id>` (the student's own page in the
 CRM, which can only reach that student's applications). `ServiceActorGuard` covers
-`/application-documents/*`, `/student-documents/*`, `POST /files/upload` and
-`/crm/applicants/*`.
+`/application-documents/*`, `/application-requirements/*`, `/student-documents/*`,
+`POST /files/upload` and `/crm/applicants/*`.
+
+## Requirements
+
+What the CRM team asks of an applicant lives here (`application_requirements`): a title,
+questions, files, or just something to do. CRM staff write and review them through
+`/application-requirements/*`; the student, or their agency, answers in the cabinet.
+Every change republishes the application, and a new `lastSubmittedAt` tells the CRM that
+an answer came in. Files sent for a requirement count as sent files: such an application
+is withdrawn, not deleted, when the CRM deletes it.
 
 ## Tracking in the admin panel
 

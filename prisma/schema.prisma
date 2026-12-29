@@ -733,6 +733,7 @@ model Application {
   chats               Chat[]
   documents           ApplicationDocument[]
   documentReceipts ApplicationDocumentReceipt[]
+  requirements ApplicationRequirement[]
 
   @@index([profileId])
   @@index([status])
@@ -1442,6 +1443,76 @@ model ApplicationDocumentReceipt {
   @@map("application_document_receipts")
 }
 
+/// Something the CRM team asks of the applicant for one application: questions
+/// to answer, files to send, or just a thing to do. Shown in the personal
+/// cabinet, answered there and reviewed in edu-crm.
+model ApplicationRequirement {
+  id String @id @default(uuid())
+
+  // Polymorphic owner: exactly one of these is set.
+  partnerApplicationId String?
+  partnerApplication   PartnerApplication? @relation(fields: [partnerApplicationId], references: [id], onDelete: Cascade)
+  applicationId        String?
+  application          Application?        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  title       String
+  description String?
+  /// The questions: RequirementField[] (src/application-requirements/form.ts).
+  fields      Json    @default("[]")
+  /// The files asked for: RequirementFileSlot[].
+  fileSlots   Json    @default("[]")
+
+  status      ApplicationRequirementStatus @default(OPEN)
+  /// What was answered, by field id.
+  answers     Json                         @default("{}")
+  files       ApplicationRequirementFile[]
+  submittedAt DateTime?
+  /// Who sent it: the student, or someone at their agency.
+  submittedByName String?
+
+  /// Why it was returned.
+  reviewNote     String?
+  reviewedAt     DateTime?
+  reviewedByName String?
+  createdByName  String?
+
+  /// Rises with every change: a write names the version it was based on.
+  version Int @default(1)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([partnerApplicationId])
+  @@index([applicationId])
+  @@map("application_requirements")
+}
+
+/// A file sent for one of a requirement's file slots.
+model ApplicationRequirementFile {
+  id            String                 @id @default(uuid())
+  requirementId String
+  requirement   ApplicationRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  slotId        String
+  name          String
+  /// The storage key.
+  fileUrl       String
+  fileSize      Int?
+  mimeType      String?
+  createdAt     DateTime               @default(now())
+
+  @@index([requirementId])
+  @@index([fileUrl])
+  @@map("application_requirement_files")
+}
+
+/// OPEN: waiting for the applicant. RETURNED: sent back to them with a note.
+enum ApplicationRequirementStatus {
+  OPEN
+  SUBMITTED
+  RETURNED
+  APPROVED
+}
+
 enum ApplicationDocumentKind {
   STUDENT_DOC   // a document about/from the student (passport, transcript, etc.)
   REQUIREMENT   // an upload fulfilling a specific requirement document type
@@ -1514,6 +1585,7 @@ model PartnerApplication {
   // admin-sent files, student records attached to this application).
   applicationDocuments ApplicationDocument[]
   documentReceipts ApplicationDocumentReceipt[]
+  requirements ApplicationRequirement[]
 
   /// Where the application was created: PORTAL, ADMIN or CRM (edu-crm).
   origin           String    @default("PORTAL")
