@@ -6,6 +6,39 @@ import {
   IntakeSeason,
   PartnerApplicationStatus,
 } from '@prisma/client';
+import {
+  ChosenService,
+  ServiceType,
+} from '../../agency-services/service-choice';
+
+export class ApplicationServiceDto implements ChosenService {
+  @ApiProperty({ enum: ServiceType })
+  type: ServiceType;
+
+  @ApiProperty({ nullable: true, type: String })
+  agencyServiceId: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  tariffId: string | null;
+
+  @ApiProperty()
+  titleEn: string;
+
+  @ApiProperty()
+  titleRu: string;
+
+  @ApiProperty()
+  titleUz: string;
+
+  @ApiProperty({ description: 'Price when it was chosen, discount included' })
+  price: number;
+
+  @ApiProperty({ description: 'Price when it was chosen, without a discount' })
+  listPrice: number;
+
+  @ApiProperty({ nullable: true, type: String })
+  currency: string | null;
+}
 
 export class ApplicationResponseDto {
   @ApiProperty({ description: 'Application ID' })
@@ -50,6 +83,13 @@ export class ApplicationResponseDto {
 
   @ApiProperty({ description: 'Year of intended intake' })
   intakeYear: number;
+
+  @ApiPropertyOptional({
+    type: ApplicationServiceDto,
+    nullable: true,
+    description: 'The service the student chose, as it was at that moment',
+  })
+  service?: ApplicationServiceDto | null;
 
   @ApiProperty({
     enum: PartnerApplicationStatus,

@@ -2,14 +2,45 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../db/prisma.service';
 import { CreateApplicationDto } from './dto/create-application.dto';
 import { UpdateApplicationDto } from './dto/update-application.dto';
-import { ApplicationStatus, PartnerApplicationStatus } from '@prisma/client';
+import {
+  ApplicationStatus,
+  PartnerApplicationStatus,
+  Prisma,
+} from '@prisma/client';
 import { resolveIntakeId } from '../admissions/status';
+import {
+  ChosenService,
+  ServiceSource,
+} from '../agency-services/service-choice';
+
+/** `null` clears it, `undefined` leaves it as it is. */
+const serviceColumn = (service: ChosenService | null | undefined) =>
+  service === undefined
+    ? undefined
+    : service === null
+      ? Prisma.DbNull
+      : (service as unknown as Prisma.InputJsonObject);
 
 @Injectable()
 export class ApplicationsRepository {
   constructor(private prisma: PrismaService) {}
 
-  async create(profileId: string, createApplicationDto: CreateApplicationDto) {
+  /** What a student can choose from when applying to the university. */
+  async serviceSource(universityId: string): Promise<ServiceSource | null> {
+    return this.prisma.university.findUnique({
+      where: { id: universityId },
+      select: {
+        freeApply: true,
+        agencyService: { select: { id: true, tariffs: true } },
+      },
+    });
+  }
+
+  async create(
+    profileId: string,
+    createApplicationDto: CreateApplicationDto,
+    service: ChosenService | null,
+  ) {
     // A new application is a draft until an edu-crm administrator approves it,
     // so the status and submission date a caller sends are ignored. The other
     // date fields are now in Profile.
@@ -19,12 +50,14 @@ export class ApplicationsRepository {
       preferredUniversity,
       preferredProgram,
       intakeId,
+      service: _choice,
       ...restData
     } = createApplicationDto;
 
     return this.prisma.application.create({
       data: {
         ...restData,
+        service: serviceColumn(service),
         intakeId: await resolveIntakeId(
           this.prisma,
           preferredProgram,
@@ -108,13 +141,18 @@ export class ApplicationsRepository {
     });
   }
 
-  async update(id: string, updateApplicationDto: UpdateApplicationDto) {
+  async update(
+    id: string,
+    updateApplicationDto: UpdateApplicationDto,
+    service?: ChosenService | null,
+  ) {
     // Only handle submittedAt date conversion, other date fields are now in Profile
-    const { submittedAt, ...restData } = updateApplicationDto;
+    const { submittedAt, service: _choice, ...restData } = updateApplicationDto;
 
     // Build the update data
     const data = {
       ...restData,
+      service: serviceColumn(service),
       ...(submittedAt && { submittedAt: new Date(submittedAt) }),
     };
 

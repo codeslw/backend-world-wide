@@ -1,14 +1,36 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   IsString,
   IsOptional,
   IsEnum,
   IsDateString,
   IsNumber,
+  IsNotEmpty,
   Min,
   Max,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { IntakeSeason, ApplicationStatus } from '@prisma/client';
+import { ServiceType } from '../../agency-services/service-choice';
+
+export class ApplicationServiceChoiceDto {
+  @ApiProperty({
+    enum: ServiceType,
+    description: 'FREE_APPLY, or TARIFF with the tariff of the university',
+  })
+  @IsEnum(ServiceType)
+  type: ServiceType;
+
+  @ApiPropertyOptional({
+    description: "Id of one of the university's agencyService.tariffs",
+  })
+  @ValidateIf((choice) => choice.type === ServiceType.TARIFF)
+  @IsString()
+  @IsNotEmpty()
+  tariffId?: string;
+}
 
 export class CreateApplicationDto {
   // Fields moved to Profile DTO
@@ -52,6 +74,16 @@ export class CreateApplicationDto {
   @IsOptional()
   @IsString()
   intakeId?: string;
+
+  @ApiPropertyOptional({
+    type: ApplicationServiceChoiceDto,
+    description:
+      'The service chosen for this university. Left out, it is Free Apply where the university allows it',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ApplicationServiceChoiceDto)
+  service?: ApplicationServiceChoiceDto;
 
   // Meta
   @ApiProperty({

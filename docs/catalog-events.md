@@ -29,6 +29,11 @@ Entities: `country` (id = numeric code), `city`, `university`, `faculty`,
 `department`, `study_language`, `intake`, `program`. A change to a program's
 intakes (`university_program_intakes`) is published as a `program` event.
 
+A `university` carries what an applicant can choose there: `freeApply` (they may apply
+without a paid service) and `services[]`, the tariffs of its price list with their `id`,
+`agencyServiceId`, titles, included services, `price`, `currency` and discount. Changing
+a price list publishes every university that uses it.
+
 ## Message
 
 ```json

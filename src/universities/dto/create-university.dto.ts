@@ -259,6 +259,16 @@ export class CreateUniversityDto {
   @IsBoolean()
   isTop?: boolean;
 
+  @ApiPropertyOptional({
+    description:
+      'Whether a student can apply here without a paid service ("Free Apply")',
+    example: true,
+    default: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  freeApply?: boolean;
+
   @ApiProperty({
     description: 'ID of the city where the university is located',
     example: 'a8f6b6e4-9b1a-4b0e-8b0a-7b0c9b0a7b0c',

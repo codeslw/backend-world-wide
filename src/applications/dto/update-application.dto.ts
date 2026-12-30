@@ -1,4 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   IsString,
   IsOptional,
@@ -7,8 +8,10 @@ import {
   IsNumber,
   Min,
   Max,
+  ValidateNested,
 } from 'class-validator';
 import { IntakeSeason, ApplicationStatus } from '@prisma/client';
+import { ApplicationServiceChoiceDto } from './create-application.dto';
 
 export class UpdateApplicationDto {
   // Fields moved to Profile DTO
@@ -49,6 +52,15 @@ export class UpdateApplicationDto {
   @Min(new Date().getFullYear())
   @Max(new Date().getFullYear() + 5)
   intakeYear?: number;
+
+  @ApiPropertyOptional({
+    type: ApplicationServiceChoiceDto,
+    description: 'The service chosen for the university',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ApplicationServiceChoiceDto)
+  service?: ApplicationServiceChoiceDto;
 
   // Meta
   @ApiProperty({

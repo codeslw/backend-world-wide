@@ -34,6 +34,7 @@ describe('ApplicationsService', () => {
     update: jest.fn(),
     remove: jest.fn(),
     count: jest.fn(),
+    serviceSource: jest.fn(),
   };
 
   const mockProfilesService = {
@@ -82,25 +83,47 @@ describe('ApplicationsService', () => {
       );
     });
 
-    it('should create an application when profile exists', async () => {
-      // Arrange
+    const createDto = Object.assign(new CreateApplicationDto(), {
+      preferredUniversity: 'uni1',
+    });
+    const tariff = {
+      id: 't1',
+      titleEn: 'Standard',
+      price: 499,
+      currency: 'EUR',
+    };
+
+    beforeEach(() => {
       mockProfilesService.findByUserId.mockResolvedValue(mockProfile);
       mockApplicationsRepository.create.mockResolvedValue(mockApplication);
+    });
 
-      const createDto = new CreateApplicationDto();
+    it('applies for free when no service was chosen', async () => {
+      mockApplicationsRepository.serviceSource.mockResolvedValue({
+        freeApply: true,
+        agencyService: { id: 's1', tariffs: [tariff] },
+      });
 
-      // Act
       const result = await service.create(mockUser.id, createDto);
 
-      // Assert
-      expect(result).toEqual(mockApplication);
-      expect(mockProfilesService.findByUserId).toHaveBeenCalledWith(
-        mockUser.id,
-      );
+      expect(result.id).toBe(mockApplication.id);
       expect(mockApplicationsRepository.create).toHaveBeenCalledWith(
         mockProfile.id,
         createDto,
+        expect.objectContaining({ type: 'FREE_APPLY', price: 0 }),
       );
+    });
+
+    it('says to choose a service where Free Apply is off', async () => {
+      mockApplicationsRepository.serviceSource.mockResolvedValue({
+        freeApply: false,
+        agencyService: { id: 's1', tariffs: [tariff] },
+      });
+
+      await expect(service.create(mockUser.id, createDto)).rejects.toThrow(
+        'Choose a service',
+      );
+      expect(mockApplicationsRepository.create).not.toHaveBeenCalled();
     });
   });
 
@@ -139,6 +162,36 @@ describe('ApplicationsService', () => {
       await expect(
         service.update('app1', differentUser.id, updateDto),
       ).rejects.toThrow(ForbiddenActionException);
+    });
+
+    it('drops the old choice when the university changes', async () => {
+      mockApplicationsRepository.findById.mockResolvedValue({
+        ...mockApplication,
+        preferredUniversity: 'uni1',
+      });
+      mockApplicationsRepository.update.mockResolvedValue(mockApplication);
+      mockApplicationsRepository.serviceSource.mockResolvedValue({
+        freeApply: true,
+        agencyService: null,
+      });
+      mockProfilesService.findByUserId.mockResolvedValue(mockProfile);
+
+      await service.update('app1', mockUser.id, {
+        preferredUniversity: 'uni2',
+      });
+      expect(mockApplicationsRepository.update).toHaveBeenLastCalledWith(
+        'app1',
+        { preferredUniversity: 'uni2' },
+        expect.objectContaining({ type: 'FREE_APPLY' }),
+      );
+
+      // Nothing about the university or the service: the choice stays.
+      await service.update('app1', mockUser.id, { intakeYear: 2027 });
+      expect(mockApplicationsRepository.update).toHaveBeenLastCalledWith(
+        'app1',
+        { intakeYear: 2027 },
+        undefined,
+      );
     });
   });
 

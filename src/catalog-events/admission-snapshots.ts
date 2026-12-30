@@ -245,6 +245,7 @@ export async function loadClientApplication(
     gpa: null,
     prerequisites: null,
     backupPrograms: [],
+    service: a.service,
     ...(await documents(db, { type: 'user', id })),
     requirements: await requirements(db, { type: 'user', id }),
     origin: a.origin,

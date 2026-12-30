@@ -38,7 +38,10 @@ document counts and expiry dates stay current.
   visaStatus, notes, adminNotes, englishProficiency, gpa, prerequisites,
   backupPrograms, documents {required, uploaded, approved, rejected},
   requirements {open, submitted, approved, lastSubmittedAt},
-  documentExpiries, origin, createdAt, updatedAt`.
+  documentExpiries, origin, createdAt, updatedAt`. A client application also has
+  `service {type: FREE_APPLY|TARIFF, agencyServiceId, tariffId, titleEn, titleRu,
+  titleUz, price, listPrice, currency}`: what the student chose when applying, as it
+  was then, or `null` (made before there was a choice, or in the CRM).
 - **Mini applications**: `id, firstName, lastName, phone, source, service, country,
   notes, universityId, visitorId, status (NEW|CONTACTED|CLOSED), statusChangedAt,
   createdAt, updatedAt`. `visitorId` is the browser it was sent from: what that person

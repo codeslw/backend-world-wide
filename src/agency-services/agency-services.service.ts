@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../db/prisma.service';
 import { CreateAgencyServiceDto } from './dto/create-agency-service.dto';
 import { UpdateAgencyServiceDto } from './dto/update-agency-service.dto';
+import { withTariffIds } from './service-choice';
 
 @Injectable()
 export class AgencyServicesService {
@@ -12,12 +13,14 @@ export class AgencyServicesService {
     return this.prisma.agencyService.create({
       data: {
         ...data,
-        tariffs: createDto.tariffs as any,
-        universities: universityIds ? {
-          connect: universityIds.map(id => ({ id }))
-        } : undefined
+        tariffs: createDto.tariffs && (withTariffIds(createDto.tariffs) as any),
+        universities: universityIds
+          ? {
+              connect: universityIds.map((id) => ({ id })),
+            }
+          : undefined,
       },
-      include: { universities: true }
+      include: { universities: true },
     });
   }
 
@@ -31,24 +34,30 @@ export class AgencyServicesService {
   async findOne(id: string) {
     const service = await this.prisma.agencyService.findUnique({
       where: { id },
-      include: { universities: true }
+      include: { universities: true },
     });
-    if (!service) throw new NotFoundException(`Agency service with ID ${id} not found`);
+    if (!service)
+      throw new NotFoundException(`Agency service with ID ${id} not found`);
     return service;
   }
 
   async update(id: string, updateDto: UpdateAgencyServiceDto) {
     const { universityIds, ...data } = updateDto;
+    const stored = updateDto.tariffs && (await this.findOne(id)).tariffs;
     return this.prisma.agencyService.update({
       where: { id },
       data: {
         ...data,
-        tariffs: updateDto.tariffs as any,
-        universities: universityIds ? {
-          set: universityIds.map(id => ({ id }))
-        } : undefined
+        tariffs:
+          updateDto.tariffs &&
+          (withTariffIds(updateDto.tariffs, stored) as any),
+        universities: universityIds
+          ? {
+              set: universityIds.map((id) => ({ id })),
+            }
+          : undefined,
       },
-      include: { universities: true }
+      include: { universities: true },
     });
   }
 

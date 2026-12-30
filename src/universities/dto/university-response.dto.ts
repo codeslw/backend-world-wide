@@ -182,6 +182,11 @@ export class UniversityResponseDto {
   @ApiProperty({ description: 'Whether this university carries the TOP label' })
   isTop: boolean;
 
+  @ApiProperty({
+    description: 'Whether a student can apply here without a paid service',
+  })
+  freeApply: boolean;
+
   @ApiProperty({ description: 'Timestamp of creation' })
   createdAt: string;
 

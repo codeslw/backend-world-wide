@@ -7,6 +7,7 @@ import {
   loadPartnerApplication,
   loadPartnerStudent,
 } from './admission-snapshots';
+import { publishedServices } from '../agency-services/service-choice';
 
 /**
  * Builds the published (contract) shape of each catalog entity: the
@@ -50,8 +51,8 @@ export async function loadCatalogSnapshot(
           updatedAt: true,
         },
       });
-    case 'university':
-      return db.university.findUnique({
+    case 'university': {
+      const university = await db.university.findUnique({
         where: { id },
         select: {
           id: true,
@@ -79,10 +80,23 @@ export async function loadCatalogSnapshot(
           hasScholarship: true,
           hasFullScholarship: true,
           canApplyWithoutLanguageCert: true,
+          freeApply: true,
+          agencyService: { select: { id: true, tariffs: true } },
           createdAt: true,
           updatedAt: true,
         },
       });
+      if (!university) return null;
+      const { agencyService, ...rest } = university;
+      return {
+        ...rest,
+        // What an applicant can choose here besides Free Apply.
+        services: publishedServices({
+          freeApply: rest.freeApply,
+          agencyService,
+        }),
+      };
+    }
     case 'faculty':
       return db.faculty.findUnique({
         where: { id },

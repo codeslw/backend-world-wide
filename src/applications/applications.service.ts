@@ -23,6 +23,11 @@ import {
   checkStatusTransition,
 } from '../admissions/status';
 import { normalizeStage } from '../crm-events/process-stage';
+import {
+  ChosenService,
+  chooseService,
+} from '../agency-services/service-choice';
+import { ApplicationServiceChoiceDto } from './dto/create-application.dto';
 
 @Injectable()
 export class ApplicationsService {
@@ -48,11 +53,18 @@ export class ApplicationsService {
       const application = await this.applicationsRepository.create(
         profile.id,
         createApplicationDto,
+        await this.serviceFor(
+          createApplicationDto.preferredUniversity,
+          createApplicationDto.service,
+        ),
       );
       // No need for save/persistAndFlush after Prisma create
       return this.mapToResponseDto(application);
     } catch (error) {
-      if (error instanceof EntityNotFoundException) {
+      if (
+        error instanceof EntityNotFoundException ||
+        error instanceof InvalidDataException
+      ) {
         throw error;
       }
       throw new InvalidDataException(
@@ -241,10 +253,22 @@ export class ApplicationsService {
         }
       }
 
+      // Another university has other services, so a choice made for the old one
+      // doesn't carry over.
+      const universityId =
+        dtoForUpdate.preferredUniversity ??
+        applicationEntity.preferredUniversity;
+      const service =
+        dtoForUpdate.service ||
+        universityId !== applicationEntity.preferredUniversity
+          ? await this.serviceFor(universityId, dtoForUpdate.service)
+          : undefined;
+
       // Perform the update using the repository with the prepared DTO
       const updatedApplication = await this.applicationsRepository.update(
         applicationEntity.id,
         dtoForUpdate, // Pass the UpdateApplicationDto
+        service,
       );
 
       // Map the *updated entity* back to DTO
@@ -252,7 +276,8 @@ export class ApplicationsService {
     } catch (error) {
       if (
         error instanceof EntityNotFoundException ||
-        error instanceof ForbiddenActionException
+        error instanceof ForbiddenActionException ||
+        error instanceof InvalidDataException
       ) {
         throw error;
       }
@@ -408,6 +433,17 @@ export class ApplicationsService {
     }
   }
 
+  /** What to store for the choice; refuses one the university doesn't offer. */
+  private async serviceFor(
+    universityId: string,
+    choice?: ApplicationServiceChoiceDto,
+  ): Promise<ChosenService | null> {
+    const source =
+      await this.applicationsRepository.serviceSource(universityId);
+    if (!source) throw new EntityNotFoundException('University', universityId);
+    return chooseService(source, choice);
+  }
+
   // Use Prisma's Application type, relax Profile type slightly for mapping
   private mapToResponseDto(
     application: Application & {
@@ -442,6 +478,7 @@ export class ApplicationsService {
 
       intakeSeason: application.intakeSeason,
       intakeYear: application.intakeYear,
+      service: application.service as unknown as ChosenService | null,
 
       // Status fields
       status: application.status,

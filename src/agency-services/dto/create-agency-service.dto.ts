@@ -3,6 +3,14 @@ import { IsString, IsNumber, IsArray, IsOptional, ValidateNested, IsDateString, 
 import { Type } from 'class-transformer';
 
 export class TariffDto {
+  @ApiPropertyOptional({
+    description:
+      'Identifies the tariff in applications and contracts. Send it back when updating; a new tariff gets one.',
+  })
+  @IsOptional()
+  @IsString()
+  id?: string;
+
   @ApiProperty({ example: 'Basic' })
   @IsString()
   titleEn: string;

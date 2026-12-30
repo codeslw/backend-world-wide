@@ -359,7 +359,12 @@ export class CrmStudentsApplier {
 
     const existing = await tx.application.findUnique({
       where: { id },
-      select: { status: true, statusChangedAt: true, detailsChangedAt: true },
+      select: {
+        status: true,
+        statusChangedAt: true,
+        detailsChangedAt: true,
+        preferredUniversity: true,
+      },
     });
     if (existing) {
       const take = newerGroups(existing, status, data);
@@ -372,6 +377,10 @@ export class CrmStudentsApplier {
             ...details,
             ...intake,
             ...changedAt('detailsChangedAt', data.detailsChangedAt),
+            // The service was chosen for the university it had before.
+            ...(existing.preferredUniversity !== details.preferredUniversity && {
+              service: Prisma.DbNull,
+            }),
           }),
           visaStatus: visaOf(data),
           ...tracking(data),
